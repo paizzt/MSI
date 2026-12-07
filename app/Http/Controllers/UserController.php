@@ -193,7 +193,7 @@ class UserController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users',
-            'password' => 'required|string|min:8',
+            'password' => 'required|digits:6',
             'role' => 'required|string',
             'division_name' => 'nullable|string|max:255',
             'position_id' => 'nullable|exists:positions,id',
@@ -339,7 +339,7 @@ class UserController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users,email,' . $user->id,
-            'password' => 'nullable|string|min:8',
+            'password' => 'nullable|digits:6',
             'role' => 'required|string',
             'division_name' => 'nullable|string|max:255',
             'position_id' => 'nullable|exists:positions,id',
@@ -563,7 +563,7 @@ class UserController extends Controller
     public function exportPdf()
     {
         $items = \App\Models\User::with(['company', 'division'])->orderBy('name', 'asc')->get();
-        $headings = ['No', 'Nama', 'Nama PT', 'Username / Email', 'No. Rekening', 'Masa Kerja', 'Divisi'];
+        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi'];
         
         $companies = \App\Models\Company::all()->keyBy('id');
 
@@ -640,7 +640,7 @@ class UserController extends Controller
     public function exportExcel()
     {
         $items = \App\Models\User::with(['company', 'division'])->orderBy('name', 'asc')->get();
-        $headings = ['No', 'Nama', 'Nama PT', 'Username / Email', 'No. Rekening', 'Masa Kerja', 'Divisi'];
+        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi'];
         
         $companies = \App\Models\Company::all()->keyBy('id');
 

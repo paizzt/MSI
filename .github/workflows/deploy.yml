@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       sync_vendor:
-        description: 'Ikut upload folder vendor/ (centang saat deploy pertama atau setelah ubah composer.json)'
+        description: 'Ikut upload folder vendor/ (hanya jika benar-benar perlu; lambat lewat FTP)'
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: deploy-cpanel

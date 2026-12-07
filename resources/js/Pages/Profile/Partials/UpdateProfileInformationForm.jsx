@@ -56,7 +56,7 @@ export default function UpdateProfileInformation({ mustVerifyEmail, status, clas
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="email" value="Username / Email" className="mb-1 text-gray-700 font-medium" />
+                    <InputLabel htmlFor="email" value="Username" className="mb-1 text-gray-700 font-medium" />
                     <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                             <Mail className="h-5 w-5 text-gray-400" />
@@ -99,7 +99,7 @@ export default function UpdateProfileInformation({ mustVerifyEmail, status, clas
                     <button
                         type="submit"
                         disabled={processing}
-                        className="inline-flex items-center justify-center px-5 py-2.5 bg-blue-500 hover:bg-blue-600 active:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all disabled:opacity-50"
+                        className="inline-flex items-center justify-center px-5 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-sm font-semibold shadow-sm transition-all disabled:opacity-50"
                     >
                         Simpan
                     </button>

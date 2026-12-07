@@ -21,8 +21,22 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string'],
-            'password' => ['required', 'string'],
+            'username' => ['required_without:email', 'nullable', 'string', 'max:255'],
+            'email' => ['required_without:username', 'nullable', 'string', 'max:255'],
+            'pin' => ['required_without:password', 'nullable', 'string', 'regex:/^\d{6}$/'],
+            'password' => ['required_without:pin', 'nullable', 'string', 'regex:/^\d{6}$/'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'username.required_without' => 'Username wajib diisi.',
+            'email.required_without' => 'Username wajib diisi.',
+            'pin.required_without' => 'PIN wajib diisi.',
+            'pin.regex' => 'PIN harus terdiri dari tepat 6 digit angka.',
+            'password.required_without' => 'PIN wajib diisi.',
+            'password.regex' => 'PIN harus terdiri dari tepat 6 digit angka.',
         ];
     }
 
@@ -30,15 +44,15 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $login = trim((string) $this->input('email'));
+        $login = trim((string) ($this->input('username') ?? $this->input('email') ?? ''));
         $loginLower = mb_strtolower($login);
-        $password = (string) $this->input('password');
+        $pin = (string) ($this->input('pin') ?? $this->input('password') ?? '');
         $remember = $this->boolean('remember');
 
         // Cari kandidat user berdasarkan:
-        // 1. Kolom email sama persis (bisa berisi email maupun username)
-        // 2. Kolom name (nama lengkap / username) sama persis (case-insensitive)
-        // 3. Jika input tanpa '@', cocokkan juga dengan bagian depan email sebelum '@' (misal: "faiz" cocok dengan "faiz@gmail.com")
+        // 1. Kolom email (menyimpan username) sama persis (case-insensitive)
+        // 2. Kolom name (nama lengkap) sama persis (case-insensitive)
+        // 3. Jika input tanpa '@', cocokkan juga dengan prefix sebelum '@' (misal "staff" -> "staff@sanzaya.com")
         $candidates = User::where(function ($query) use ($loginLower) {
             $query->whereRaw('LOWER(email) = ?', [$loginLower])
                   ->orWhereRaw('LOWER(name) = ?', [$loginLower]);
@@ -51,7 +65,7 @@ class LoginRequest extends FormRequest
 
         $matchedUser = null;
         foreach ($candidates as $candidate) {
-            if (Hash::check($password, $candidate->password)) {
+            if (Hash::check($pin, $candidate->password)) {
                 $matchedUser = $candidate;
                 break;
             }
@@ -61,7 +75,7 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                'username' => 'Username atau PIN tidak sesuai.',
             ]);
         }
 
@@ -69,7 +83,7 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => 'Akun Anda telah dinonaktifkan.',
+                'username' => 'Akun Anda telah dinonaktifkan.',
             ]);
         }
 
@@ -89,7 +103,7 @@ class LoginRequest extends FormRequest
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
         throw ValidationException::withMessages([
-            'email' => trans('auth.throttle', [
+            'username' => trans('auth.throttle', [
                 'seconds' => $seconds,
                 'minutes' => ceil($seconds / 60),
             ]),
@@ -98,6 +112,7 @@ class LoginRequest extends FormRequest
 
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+        $raw = (string) ($this->input('username') ?? $this->input('email') ?? '');
+        return Str::transliterate(Str::lower(trim($raw)).'|'.$this->ip());
     }
 }

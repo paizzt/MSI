@@ -6,18 +6,18 @@ import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import Modal from '@/Components/Modal';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import Swal from 'sweetalert2';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, Eye, EyeOff, MessageCircle, X } from 'lucide-react';
+import { Loader2, Eye, EyeOff, MessageCircle, X, User, KeyRound } from 'lucide-react';
 
-export default function Login({ status, canResetPassword }) {
-    const [showPassword, setShowPassword] = useState(false);
-    
+export default function Login({ status }) {
+    const [showPin, setShowPin] = useState(false);
+
     const { data, setData, post, processing, errors, reset } = useForm({
-        email: '',
-        password: '',
+        username: '',
+        pin: '',
         remember: false,
     });
 
@@ -25,20 +25,33 @@ export default function Login({ status, canResetPassword }) {
         if (Object.keys(errors).length > 0) {
             Swal.fire({
                 title: 'Login Gagal',
-                text: errors.email || errors.password || 'Silakan periksa kembali kredensial Anda.',
+                text: errors.username || errors.pin || errors.email || errors.password || 'Silakan periksa kembali username dan PIN Anda.',
                 icon: 'error',
-                confirmButtonColor: '#3b82f6',
                 customClass: {
                     popup: 'rounded-2xl',
-                }
+                },
             });
         }
     }, [errors]);
 
+    const handlePinChange = (e) => {
+        const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
+        setData('pin', digitsOnly);
+    };
+
+    const handleForgotPin = () => {
+        Swal.fire({
+            title: 'Lupa PIN?',
+            text: 'Hubungi Superadmin atau tim HR untuk mengatur ulang PIN akun Anda melalui menu Data Pengguna.',
+            icon: 'info',
+            confirmButtonText: 'Mengerti',
+        });
+    };
+
     const submit = (e) => {
         e.preventDefault();
         post(route('login'), {
-            onFinish: () => reset('password'),
+            onFinish: () => reset('pin'),
         });
     };
 
@@ -100,50 +113,66 @@ export default function Login({ status, canResetPassword }) {
 
             <form onSubmit={submit} className="space-y-5" noValidate>
                 <div>
-                    <InputLabel htmlFor="email" value="Username / Email" className="text-xs font-semibold text-gray-700 mb-1.5" />
+                    <InputLabel htmlFor="username" value="Username" className="text-xs font-semibold text-gray-700 mb-1.5" />
 
-                    <TextInput
-                        id="email"
-                        type="text" placeholder="Masukkan username atau email"
-                        name="email"
-                        value={data.email}
-                        className="mt-1 block w-full px-4 py-3 rounded-xl border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 shadow-sm transition-colors text-sm"
-                        autoComplete="username"
-                        isFocused={true}
-                        onChange={(e) => setData('email', e.target.value)}
+                    <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-500">
+                            <User className="w-4 h-4" />
+                        </div>
+                        <TextInput
+                            id="username"
+                            type="text"
+                            placeholder="Masukkan username"
+                            name="username"
+                            value={data.username}
+                            className="mt-1 block w-full pl-10 pr-4 py-3 rounded-xl border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 shadow-sm transition-colors text-sm"
+                            autoComplete="username"
+                            isFocused={true}
+                            onChange={(e) => setData('username', e.target.value)}
                         />
+                    </div>
 
-                    <InputError message={errors.email} className="mt-2" />
+                    <InputError message={errors.username || errors.email} className="mt-2" />
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="password" value="Kata Sandi" className="text-xs font-semibold text-gray-700 mb-1.5" />
+                    <div className="flex items-center justify-between mb-1.5">
+                        <InputLabel htmlFor="pin" value="PIN (6 Digit)" className="text-xs font-semibold text-gray-700" />
+                        <span className="text-xs font-medium text-slate-500 tabular-nums">{data.pin.length}/6 digit</span>
+                    </div>
 
                     <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-500">
+                            <KeyRound className="w-4 h-4" />
+                        </div>
                         <TextInput
-                            id="password"
-                            type={showPassword ? "text" : "password"}
-                            name="password"
-                            value={data.password}
-                            className="mt-1 block w-full px-4 py-3 pr-12 rounded-xl border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 shadow-sm transition-colors text-sm"
+                            id="pin"
+                            type={showPin ? 'text' : 'password'}
+                            name="pin"
+                            inputMode="numeric"
+                            pattern="[0-9]{6}"
+                            maxLength={6}
+                            placeholder="••••••"
+                            value={data.pin}
+                            className="mt-1 block w-full pl-10 pr-12 py-3 rounded-xl border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 shadow-sm transition-colors text-base font-semibold tracking-[0.35em] tabular-nums"
                             autoComplete="current-password"
-                            onChange={(e) => setData('password', e.target.value)}
-                            />
+                            onChange={handlePinChange}
+                        />
                         <button
                             type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                            className="absolute right-2 top-1/2 transform -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                            onClick={() => setShowPin(!showPin)}
+                            aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                            className="absolute right-1.5 top-1/2 transform -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                         >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                     </div>
 
-                    <InputError message={errors.password} className="mt-2" />
+                    <InputError message={errors.pin || errors.password} className="mt-2" />
                 </div>
 
                 <div className="flex items-center justify-between mt-2 pt-2">
-                    <label className="flex items-center cursor-pointer group">
+                    <label className="flex items-center cursor-pointer group min-h-[44px]">
                         <Checkbox
                             name="remember"
                             checked={data.remember}
@@ -152,19 +181,18 @@ export default function Login({ status, canResetPassword }) {
                             }
                             className="rounded-md border-gray-300 text-blue-600 shadow-sm focus:ring-blue-100 group-hover:border-blue-400 transition-colors cursor-pointer"
                         />
-                        <span className="ms-2.5 text-sm text-gray-500 group-hover:text-gray-700 transition-colors">
+                        <span className="ms-2.5 text-sm text-gray-600 group-hover:text-gray-800 transition-colors">
                             Ingat Saya
                         </span>
                     </label>
 
-                    {canResetPassword && (
-                        <Link
-                            href={route('password.request')}
-                            className="text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline decoration-blue-300 underline-offset-4 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all"
-                        >
-                            Lupa Password?
-                        </Link>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleForgotPin}
+                        className="min-h-[44px] px-1 text-sm font-medium text-blue-600 hover:text-blue-700 hover:underline decoration-blue-300 underline-offset-4 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-600 transition-all"
+                    >
+                        Lupa PIN?
+                    </button>
                 </div>
 
                 <div className="pt-5">

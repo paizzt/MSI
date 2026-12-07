@@ -1283,7 +1283,7 @@ export default function Index({
                                                     <InputError message={errors.name} className="mt-1" />
                                                 </div>
                                                 <div>
-                                                    <InputLabel value="Username / Email (Tidak Wajib Email)" />
+                                                    <InputLabel value="Username *" />
                                                     <div className="relative">
                                                         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                                                         <TextInput
@@ -1291,28 +1291,35 @@ export default function Index({
                                                             className="mt-1 block w-full pl-9 min-h-[42px]"
                                                             value={data.email}
                                                             onChange={(e) => setData('email', e.target.value)}
-                                                            placeholder="Ketik username atau email..."
+                                                            placeholder="Contoh: budi.santoso"
                                                         />
                                                     </div>
                                                     <p className="text-xs text-gray-500 mt-1">
-                                                        Bisa diisi username singkat atau alamat email.
+                                                        Dipakai untuk login (otomatis dibuat dari nama jika dikosongkan).
                                                     </p>
                                                     <InputError message={errors.email} className="mt-1" />
                                                 </div>
                                                 <div>
                                                     <InputLabel
-                                                        value={isEditMode ? 'Password (Kosongkan jika tidak diubah)' : 'Password *'}
+                                                        value={isEditMode ? 'PIN 6 Digit (Kosongkan jika tidak diubah)' : 'PIN (6 Digit Angka) *'}
                                                     />
                                                     <div className="relative">
                                                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                                                         <TextInput
                                                             type="text"
-                                                            className="mt-1 block w-full pl-9 min-h-[42px]"
+                                                            inputMode="numeric"
+                                                            pattern="[0-9]{6}"
+                                                            maxLength={6}
+                                                            placeholder="Contoh: 123456"
+                                                            className="mt-1 block w-full pl-9 min-h-[42px] tracking-[0.25em] tabular-nums"
                                                             value={data.password}
-                                                            onChange={(e) => setData('password', e.target.value)}
+                                                            onChange={(e) => setData('password', e.target.value.replace(/\D/g, '').slice(0, 6))}
                                                             required={!isEditMode}
                                                         />
                                                     </div>
+                                                    <p className="text-xs text-gray-500 mt-1">
+                                                        Harus tepat 6 digit angka.
+                                                    </p>
                                                     <InputError message={errors.password} className="mt-1" />
                                                 </div>
                                                 <div className="relative z-20">

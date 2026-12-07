@@ -71,7 +71,7 @@ export default function DeleteUserForm({ className = '' }) {
 
                     <form onSubmit={deleteUser}>
                         <div className="mt-6">
-                            <InputLabel htmlFor="delete_account_password" value="Kata Sandi" className="sr-only" />
+                            <InputLabel htmlFor="delete_account_password" value="PIN (6 Digit)" className="sr-only" />
                             <div className="relative">
                                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                                     <Key className="h-5 w-5 text-gray-400" />
@@ -79,11 +79,14 @@ export default function DeleteUserForm({ className = '' }) {
                                 <TextInput
                                     id="delete_account_password"
                                     type="password"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    placeholder="Masukkan 6 digit PIN konfirmasi"
                                     name="password"
                                     ref={passwordInput}
                                     value={data.password}
-                                    onChange={(e) => setData('password', e.target.value)}
-                                    className="block w-full pl-11 py-3 bg-gray-50 border-gray-200 rounded-xl focus:bg-white focus:border-red-500 focus:ring-red-500 transition-all"
+                                    onChange={(e) => setData('password', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    className="block w-full pl-11 py-3 bg-gray-50 border-gray-200 rounded-xl focus:bg-white focus:border-red-500 focus:ring-red-500 tracking-[0.25em] tabular-nums transition-all"
                                     isFocused
                                 />
                             </div>

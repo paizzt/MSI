@@ -78,16 +78,17 @@ class DatabaseSeeder extends Seeder
             'view target marketing',
         ]);
 
-        // create superadmin user
-        $user = User::firstOrCreate(
-            ['email' => 'staff@sanzaya.com'],
-            [
+        // create default superadmin user (Username + 6-digit PIN)
+        $user = User::whereIn('email', ['superadmin', 'staff@sanzaya.com'])->first();
+        if (! $user) {
+            $user = User::create([
+                'email' => 'superadmin',
                 'name' => 'Superadmin',
-                'password' => \Illuminate\Support\Facades\Hash::make('password123'),
+                'password' => \Illuminate\Support\Facades\Hash::make('123456'),
                 'is_active' => true,
-            ]
-        );
-        
+            ]);
+        }
+
         $user->assignRole('SUPERADMIN');
     }
 }
