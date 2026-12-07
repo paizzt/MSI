@@ -1,4 +1,12 @@
+Options -Indexes
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Blokir akses publik ke file sensitif (tetap izinkan /storage/... -> public/storage/...)
+    RewriteRule ^\.(env|git|editorconfig|gitattributes) - [F,L,NC]
+    RewriteRule ^(composer\.(json|lock)|package(-lock)?\.json|artisan|phpunit\.xml|vite\.config\.js|tailwind\.config\.js|postcss\.config\.js)$ - [F,L,NC]
+    RewriteRule ^(app|bootstrap|config|database|resources|routes|tests|vendor|storage/logs|storage/framework|storage/app)(/|$) - [F,L,NC]
+
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
