@@ -1,0 +1,82 @@
+name: Deploy Laravel via FTP
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cpanel
+  cancel-in-progress: false
+
+jobs:
+  web-deploy:
+    name: Deploy to cPanel
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Get latest code
+      uses: actions/checkout@v4
+      
+    - name: Setup PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: '8.3'
+        
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Install Composer Dependencies
+      run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --optimize-autoloader
+      
+    - name: Install NPM Dependencies & Build Frontend
+      run: |
+        npm install
+        npm run build
+        
+    - name: Sync files via FTP
+      id: ftp_deploy
+      continue-on-error: true
+      uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      env:
+        NODE_OPTIONS: "--dns-result-order=ipv4first --no-network-family-autoselection"
+      with:
+        server: ${{ secrets.FTP_SERVER }}
+        username: ${{ secrets.FTP_USERNAME }}
+        password: ${{ secrets.FTP_PASSWORD }}
+        timeout: 600000
+        exclude: |
+          **/.git*
+          **/.git*/**
+          **/node_modules/**
+          vendor/**
+          .env
+          tests/**
+          README.md
+
+    - name: Wait before retrying FTP deploy
+      if: steps.ftp_deploy.outcome == 'failure'
+      run: sleep 10
+
+    - name: Retry Sync files via FTP
+      if: steps.ftp_deploy.outcome == 'failure'
+      uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+      env:
+        NODE_OPTIONS: "--dns-result-order=ipv4first --no-network-family-autoselection"
+      with:
+        server: ${{ secrets.FTP_SERVER }}
+        username: ${{ secrets.FTP_USERNAME }}
+        password: ${{ secrets.FTP_PASSWORD }}
+        timeout: 600000
+        exclude: |
+          **/.git*
+          **/.git*/**
+          **/node_modules/**
+          vendor/**
+          .env
+          tests/**
+          README.md

@@ -1,0 +1,661 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  position: relative;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Prevent iOS auto-zoom on input focus in mobile/PWA */
+@media screen and (max-width: 768px) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
+
+/* Custom NProgress Top Bar Styles (MSI Crimson from Logo.png) */
+#nprogress .bar {
+  background: #9c1a1c !important;
+  height: 4px !important;
+}
+
+#nprogress .peg {
+  box-shadow: 0 0 10px #9c1a1c, 0 0 5px #9c1a1c !important;
+}
+
+/* Hide default NProgress spinner entirely */
+#nprogress .spinner {
+  display: none !important;
+}
+
+/* Heartbeat Medical SVG Loader */
+.loading-svg svg polyline {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.loading-svg svg polyline#back {
+  fill: none;
+  stroke: #9c1a1c33;
+}
+
+.loading-svg svg polyline#front {
+  fill: none;
+  stroke: #9c1a1c;
+  stroke-dasharray: 48, 144;
+  stroke-dashoffset: 192;
+  animation: dash_682 1.4s linear infinite;
+}
+
+@keyframes dash_682 {
+  72.5% {
+    opacity: 0;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Custom DatePicker pop up scale */
+.custom-datepicker-container > div > div.absolute,
+.custom-datepicker-container .absolute.z-50 {
+    transform: scale(0.85);
+    transform-origin: top left;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: #f8fafc;
+    border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* Motion system (MOTION 2: purposeful, GPU-composited transitions) */
+@keyframes ui-backdrop-enter {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ui-modal-enter {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes ui-dropdown-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes ui-panel-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-backdrop-enter {
+    animation: ui-backdrop-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-enter {
+    animation: ui-modal-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-dropdown-enter {
+    animation: ui-dropdown-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-panel-enter {
+    animation: ui-panel-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-page-enter {
+    animation: ui-panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ease-snappy {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==========================================================================
+   Sanzaya SweetAlert2 Redesigned Theme (DESIGN.md: ENERGY 1 / MOTION 2)
+   ========================================================================== */
+
+@keyframes sanzaya-swal-leave {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+}
+
+@keyframes sanzaya-swal-backdrop-leave {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes sanzaya-swal-toast-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes sanzaya-swal-toast-leave {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+}
+
+.sanzaya-swal-show {
+    animation: ui-modal-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.sanzaya-swal-hide {
+    animation: sanzaya-swal-leave 150ms ease-in both !important;
+}
+
+.sanzaya-swal-backdrop-show {
+    animation: ui-backdrop-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.sanzaya-swal-backdrop-hide {
+    animation: sanzaya-swal-backdrop-leave 150ms ease-in both !important;
+}
+
+.sanzaya-swal-toast-show {
+    animation: sanzaya-swal-toast-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.sanzaya-swal-toast-hide {
+    animation: sanzaya-swal-toast-leave 160ms ease-in both !important;
+}
+
+/* Backdrop overlay matching Modal.jsx */
+div.swal2-container.sanzaya-swal-modal-container {
+    padding: 16px !important;
+    z-index: 99990 !important;
+}
+
+div.swal2-container.sanzaya-swal-modal-container.swal2-backdrop-show,
+div.swal2-container.sanzaya-swal-modal-container.sanzaya-swal-backdrop-show {
+    background: rgba(15, 23, 42, 0.56) !important;
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
+}
+
+div.swal2-container.sanzaya-swal-modal-container.swal2-backdrop-hide,
+div.swal2-container.sanzaya-swal-modal-container.sanzaya-swal-backdrop-hide {
+    background: rgba(15, 23, 42, 0) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+div.swal2-container.sanzaya-swal-toast-container {
+    padding: 14px !important;
+    z-index: 99995 !important;
+}
+
+/* Modal popup surface */
+div.swal2-container .swal2-popup.sanzaya-swal-popup {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 392px !important;
+    padding: 28px 24px 22px !important;
+    border-radius: 18px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 24px 56px -12px rgba(15, 23, 42, 0.28), 0 8px 20px -6px rgba(15, 23, 42, 0.12) !important;
+    overflow: hidden !important;
+    font-family: 'Figtree', ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+    color: #0f172a !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup--wide {
+    max-width: 468px !important;
+}
+
+@media (max-width: 480px) {
+    div.swal2-container .swal2-popup.sanzaya-swal-popup {
+        padding: 24px 20px 20px !important;
+    }
+}
+
+/* Modal icon medallion (never override display so SweetAlert2 hide() works on iconless popups) */
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-icon.sanzaya-swal-icon {
+    width: 52px !important;
+    height: 52px !important;
+    margin: 4px auto 18px !important;
+    border: none !important;
+    border-radius: 9999px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 6px #f1f5f9 !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon.swal2-success {
+    background-color: #165c4a !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon.swal2-error {
+    background-color: #9c1a1c !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon.swal2-warning {
+    background-color: #b45309 !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon.swal2-info {
+    background-color: #19699b !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon.swal2-question {
+    background-color: #0d281d !important;
+}
+
+div.swal2-container .swal2-popup .swal2-icon.sanzaya-swal-icon .swal2-icon-content {
+    font-size: 0 !important;
+    line-height: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-icon.sanzaya-swal-icon svg {
+    width: 24px !important;
+    height: 24px !important;
+}
+
+/* Modal typography */
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-title.sanzaya-swal-title {
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 1.125rem !important;
+    font-weight: 700 !important;
+    line-height: 1.35 !important;
+    letter-spacing: -0.015em !important;
+    color: #0f172a !important;
+    text-align: center !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-html-container.sanzaya-swal-html {
+    padding: 0 !important;
+    margin: 6px auto 0 !important;
+    max-width: 340px !important;
+    font-size: 0.875rem !important;
+    font-weight: 400 !important;
+    line-height: 1.6 !important;
+    color: #475569 !important;
+    text-align: center !important;
+    overflow-wrap: anywhere !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup--wide .swal2-html-container.sanzaya-swal-html {
+    max-width: 100% !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-html-container.sanzaya-swal-html:empty {
+    margin: 0 !important;
+}
+
+/* Inputs & validation inside modal */
+div.swal2-container .swal2-popup .swal2-input-label.sanzaya-swal-input-label {
+    margin: 16px 0 6px !important;
+    padding: 0 !important;
+    font-size: 0.75rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    color: #334155 !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    width: 100% !important;
+}
+
+div.swal2-container .swal2-popup .swal2-textarea.sanzaya-swal-input,
+div.swal2-container .swal2-popup .swal2-input.sanzaya-swal-input {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 11px 14px !important;
+    font-size: 0.875rem !important;
+    line-height: 1.5 !important;
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease !important;
+    box-sizing: border-box !important;
+}
+
+div.swal2-container .swal2-popup .swal2-textarea.sanzaya-swal-input {
+    min-height: 104px !important;
+    resize: vertical !important;
+}
+
+div.swal2-container .swal2-popup .swal2-textarea.sanzaya-swal-input:focus,
+div.swal2-container .swal2-popup .swal2-input.sanzaya-swal-input:focus {
+    outline: none !important;
+    border-color: #1f6e43 !important;
+    box-shadow: 0 0 0 3px rgba(31, 110, 67, 0.18) !important;
+}
+
+div.swal2-container .swal2-popup .swal2-validation-message.sanzaya-swal-validation {
+    margin: 10px 0 0 !important;
+    padding: 10px 12px !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    border: 1px solid #9c1a1c !important;
+    color: #821416 !important;
+    font-size: 0.8125rem !important;
+    font-weight: 600 !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+}
+
+div.swal2-container .swal2-popup .swal2-validation-message.sanzaya-swal-validation::before {
+    background-color: #9c1a1c !important;
+    color: #ffffff !important;
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    font-size: 0.75rem !important;
+    margin: 0 8px 0 0 !important;
+}
+
+/* Action buttons (never set display: !important so SweetAlert2 can hide unused Cancel/Deny buttons) */
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-actions.sanzaya-swal-actions {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    margin: 22px 0 0 !important;
+    padding: 16px 0 0 !important;
+    border-top: 1px solid #f1f5f9 !important;
+    gap: 10px !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+div.swal2-container .swal2-popup.sanzaya-swal-popup .swal2-actions.sanzaya-swal-actions--single {
+    border-top: none !important;
+    padding-top: 0 !important;
+    margin-top: 22px !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-btn {
+    box-sizing: border-box !important;
+    min-height: 44px !important;
+    padding: 11px 20px !important;
+    border-radius: 12px !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+    line-height: 20px !important;
+    text-align: center !important;
+    cursor: pointer !important;
+    border: 1px solid transparent !important;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    margin: 0 !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-actions--split .sanzaya-swal-btn {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-actions--single .sanzaya-swal-btn {
+    width: 100% !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-btn:active {
+    transform: scale(0.98) !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-btn:focus-visible {
+    outline: 2px solid #1f6e43 !important;
+    outline-offset: 2px !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--primary {
+    background-color: #1f6e43 !important;
+    color: #ffffff !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--primary:hover {
+    background-color: #185835 !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--danger {
+    background-color: #9c1a1c !important;
+    color: #ffffff !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--danger:hover {
+    background-color: #821416 !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--success {
+    background-color: #165c4a !important;
+    color: #ffffff !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--success:hover {
+    background-color: #134a3c !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--warning {
+    background-color: #b45309 !important;
+    color: #ffffff !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-confirm--warning:hover {
+    background-color: #92400e !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-cancel {
+    background-color: #ffffff !important;
+    color: #334155 !important;
+    border-color: #cbd5e1 !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-cancel:hover {
+    background-color: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-deny {
+    background-color: #0d281d !important;
+    color: #ffffff !important;
+}
+
+div.swal2-container .swal2-popup .sanzaya-swal-deny:hover {
+    background-color: #184432 !important;
+}
+
+/* Loading spinner inside Swal.showLoading() */
+div.swal2-container .swal2-popup .swal2-loader.sanzaya-swal-loader {
+    width: 34px !important;
+    height: 34px !important;
+    border-width: 3px !important;
+    border-color: #e2e8f0 !important;
+    border-top-color: #1f6e43 !important;
+}
+
+/* Close button */
+div.swal2-container .swal2-popup .swal2-close.sanzaya-swal-close {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 1.5rem !important;
+    color: #64748b !important;
+    border-radius: 10px !important;
+}
+
+div.swal2-container .swal2-popup .swal2-close.sanzaya-swal-close:hover {
+    color: #0f172a !important;
+    background-color: #f1f5f9 !important;
+}
+
+/* Toast card redesign */
+div.swal2-container .swal2-popup.swal2-toast.sanzaya-swal-toast {
+    width: auto !important;
+    min-width: 280px !important;
+    max-width: min(390px, calc(100vw - 28px)) !important;
+    padding: 12px 14px !important;
+    border-radius: 14px !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08) !important;
+    column-gap: 12px !important;
+    row-gap: 2px !important;
+    align-items: center !important;
+    overflow: hidden !important;
+    font-family: 'Figtree', ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+}
+
+div.swal2-container .swal2-popup.swal2-toast.sanzaya-swal-toast .swal2-icon.sanzaya-swal-icon {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 10px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+}
+
+div.swal2-container .swal2-popup.swal2-toast.sanzaya-swal-toast .swal2-icon.sanzaya-swal-icon svg {
+    width: 18px !important;
+    height: 18px !important;
+}
+
+div.swal2-container .swal2-popup.swal2-toast.sanzaya-swal-toast .swal2-title.sanzaya-swal-title {
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 0.875rem !important;
+    font-weight: 700 !important;
+    line-height: 1.35 !important;
+    color: #0f172a !important;
+    text-align: left !important;
+}
+
+div.swal2-container .swal2-popup.swal2-toast.sanzaya-swal-toast .swal2-html-container.sanzaya-swal-html {
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 0.8125rem !important;
+    font-weight: 400 !important;
+    line-height: 1.45 !important;
+    color: #475569 !important;
+    text-align: left !important;
+}
+
+/* Toast timer progress bar */
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress {
+    height: 3px !important;
+    background-color: #1f6e43 !important;
+}
+
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress--success {
+    background-color: #165c4a !important;
+}
+
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress--error {
+    background-color: #9c1a1c !important;
+}
+
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress--warning {
+    background-color: #b45309 !important;
+}
+
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress--info {
+    background-color: #19699b !important;
+}
+
+div.swal2-container .swal2-popup .swal2-timer-progress-bar.sanzaya-swal-progress--question {
+    background-color: #0d281d !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-backdrop-enter,
+    .animate-modal-enter,
+    .animate-dropdown-enter,
+    .animate-panel-enter,
+    .animate-page-enter,
+    .sanzaya-swal-show,
+    .sanzaya-swal-hide,
+    .sanzaya-swal-backdrop-show,
+    .sanzaya-swal-backdrop-hide,
+    .sanzaya-swal-toast-show,
+    .sanzaya-swal-toast-hide {
+        animation: none !important;
+    }
+
+    .ease-snappy,
+    .sanzaya-swal-btn {
+        transition-duration: 0.01ms !important;
+    }
+}

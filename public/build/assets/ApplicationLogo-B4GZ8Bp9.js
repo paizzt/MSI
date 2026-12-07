@@ -1,0 +1,1 @@
+import{j as t}from"./vendor-BlrvOyVG.js";const i="/build/assets/logo-CkNCDYj3.png",a="/build/assets/logo-mark-CSp9_0dc.png";function g({compact:o=!1,alt:s="Logo PT. Medical Solution Indonesia",...n}){return t.jsx("img",{...n,src:o?a:i,alt:s})}export{g as A};
