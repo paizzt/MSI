@@ -168,8 +168,10 @@ class UserController extends Controller
         }
 
         if ($request->has('allowed_companies') && is_array($request->allowed_companies)) {
+            $validCompanyIds = Company::pluck('id')->map(fn ($id) => (int) $id)->all();
+            $requestedCompanyIds = array_unique(array_map('intval', array_filter($request->allowed_companies)));
             $request->merge([
-                'allowed_companies' => array_values(array_map('intval', array_filter($request->allowed_companies)))
+                'allowed_companies' => array_values(array_intersect($requestedCompanyIds, $validCompanyIds)),
             ]);
         }
 
@@ -314,8 +316,10 @@ class UserController extends Controller
         }
 
         if ($request->has('allowed_companies') && is_array($request->allowed_companies)) {
+            $validCompanyIds = Company::pluck('id')->map(fn ($id) => (int) $id)->all();
+            $requestedCompanyIds = array_unique(array_map('intval', array_filter($request->allowed_companies)));
             $request->merge([
-                'allowed_companies' => array_values(array_map('intval', array_filter($request->allowed_companies)))
+                'allowed_companies' => array_values(array_intersect($requestedCompanyIds, $validCompanyIds)),
             ]);
         }
 

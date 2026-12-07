@@ -344,9 +344,12 @@ export default function Index({
             }
         }
 
+        const validCompanyIdSet = new Set(companies.map((c) => Number(c.id)));
         const allowedCompIds = Array.isArray(user.allowed_companies)
-            ? user.allowed_companies.map(Number)
-            : (user.company_id ? [Number(user.company_id)] : companies.map((c) => Number(c.id)));
+            ? user.allowed_companies.map(Number).filter((id) => validCompanyIdSet.has(id))
+            : (user.company_id && validCompanyIdSet.has(Number(user.company_id))
+                ? [Number(user.company_id)]
+                : companies.map((c) => Number(c.id)));
 
         setData({
             name: user.name,
@@ -641,13 +644,15 @@ export default function Index({
             return { label: 'Semua PT', dot: 'bg-emerald-600', text: 'text-emerald-700' };
         }
         if (Array.isArray(user.allowed_companies)) {
-            if (user.allowed_companies.length === 0) {
+            const validIds = new Set(companies.map((c) => Number(c.id)));
+            const activeAllowed = Array.from(new Set(user.allowed_companies.map(Number).filter((id) => validIds.has(id))));
+            if (activeAllowed.length === 0) {
                 return { label: 'Tidak ada PT aktif', dot: 'bg-red-600', text: 'text-red-700' };
             }
-            if (companies.length > 0 && user.allowed_companies.length >= companies.length) {
-                return { label: `Semua PT (${user.allowed_companies.length})`, dot: 'bg-blue-600', text: 'text-gray-600' };
+            if (companies.length > 0 && activeAllowed.length >= companies.length) {
+                return { label: `Semua PT (${activeAllowed.length})`, dot: 'bg-blue-600', text: 'text-gray-600' };
             }
-            return { label: `${user.allowed_companies.length} PT diizinkan`, dot: 'bg-blue-600', text: 'text-gray-600' };
+            return { label: `${activeAllowed.length} PT diizinkan`, dot: 'bg-blue-600', text: 'text-gray-600' };
         }
         if (user.company_id) {
             return { label: '1 PT utama', dot: 'bg-gray-500', text: 'text-gray-600' };
