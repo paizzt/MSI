@@ -423,3 +423,17 @@ Route::post('/wbs-reports', [\App\Http\Controllers\WbsReportController::class, '
     ->middleware('throttle:15,1')
     ->name('wbs-reports.store');
 
+// Automated post-deploy migration endpoint (protected by single-use SHA-256 token uploaded by GitHub Actions)
+Route::post('/deploy/auto-migrate', \App\Http\Controllers\DeployMigrateController::class)
+    ->withoutMiddleware([
+        \Illuminate\Cookie\Middleware\EncryptCookies::class,
+        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+        \Illuminate\Session\Middleware\StartSession::class,
+        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+        \App\Http\Middleware\HandleInertiaRequests::class,
+        \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
+    ])
+    ->middleware('throttle:10,1')
+    ->name('deploy.auto-migrate');
+

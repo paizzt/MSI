@@ -43,6 +43,17 @@ jobs:
         npm install
         npm run build
 
+    - name: Generate one-time deploy migration token
+      id: gen_migrate_token
+      run: |
+        TOKEN=$(openssl rand -hex 32)
+        echo "::add-mask::$TOKEN"
+        HASH=$(printf '%s' "$TOKEN" | sha256sum | awk '{print $1}')
+        EXPIRES=$(($(date +%s) + 900))
+        mkdir -p storage/app
+        printf '{"hash":"%s","expires_at":%s}\n' "$HASH" "$EXPIRES" > storage/app/deploy-migrate.json
+        echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
     - name: Sync files via FTP (dengan vendor)
       if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_vendor == true }}
       id: ftp_deploy_full
@@ -168,3 +179,29 @@ jobs:
           database/*.sqlite*
           tests/**
           README.md
+
+    - name: Run remote Laravel migrations automatically
+      env:
+        MIGRATE_TOKEN: ${{ steps.gen_migrate_token.outputs.token }}
+        APP_DEPLOY_URL: ${{ vars.APP_URL || 'https://satumsi.my.id' }}
+      run: |
+        URL="${APP_DEPLOY_URL%/}/deploy/auto-migrate"
+        echo "Menjalankan auto-migrate ke $URL"
+        sleep 3
+        for attempt in 1 2 3; do
+          HTTP_CODE=$(curl -sS -o /tmp/migrate_resp.txt -w "%{http_code}" \
+            -X POST "$URL" \
+            -H "X-Deploy-Token: $MIGRATE_TOKEN" \
+            -H "Accept: application/json" \
+            --max-time 120 || echo "000")
+          echo "Percobaan $attempt -> HTTP $HTTP_CODE"
+          cat /tmp/migrate_resp.txt
+          echo ""
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "Auto-migrate berhasil!"
+            exit 0
+          fi
+          sleep 5
+        done
+        echo "Auto-migrate gagal setelah 3 percobaan."
+        exit 1
