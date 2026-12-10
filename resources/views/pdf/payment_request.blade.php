@@ -353,14 +353,6 @@
             <td>{{ $paymentRequest->project_or_outlet }}</td>
         </tr>
         @endif
-        @if($paymentRequest->invoice_reference)
-        <tr>
-            <td>-</td>
-            <td>No. Pesanan / Klikkan</td>
-            <td>:</td>
-            <td>{{ $paymentRequest->invoice_reference }}</td>
-        </tr>
-        @endif
         @if($paymentRequest->letter_number)
         <tr>
             <td>-</td>

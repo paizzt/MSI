@@ -371,16 +371,6 @@ export default function Edit({ auth, vendors, companies, paymentRequest, isAppro
                                 {data.category === 'Purchasing' && (
                                     <>
                                         <div>
-                                            <InputLabel value="No. Pesanan / Klikkan (Opsional)" />
-                                            <TextInput 
-                                                value={data.invoice_reference} 
-                                                onChange={e => setData('invoice_reference', e.target.value)} 
-                                                className="w-full" 
-                                                placeholder="Contoh: EP-01M5Y7XEDWGMBAKE1QJRYVJNOV"
-                                            />
-                                            <InputError message={errors.invoice_reference} />
-                                        </div>
-                                        <div>
                                             <InputLabel value="Nama RS / DINKES" />
                                             <TextInput 
                                                 value={data.project_or_outlet} 
@@ -402,7 +392,7 @@ export default function Edit({ auth, vendors, companies, paymentRequest, isAppro
                                             />
                                             <InputError message={errors.recipient_name} />
                                         </div>
-                                        <div>
+                                        <div className="md:col-span-2">
                                             <InputLabel value="Perihal / Kebutuhan Barang" />
                                             <TextInput 
                                                 value={data.purpose} 
