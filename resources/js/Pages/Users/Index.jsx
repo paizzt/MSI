@@ -77,6 +77,10 @@ const MENU_PREFERENCE_OPTIONS = [
     { key: 'Dashboard Laporan', label: 'Dashboard Laporan' },
     { key: 'Data Laporan Tersinkronisasi', label: 'Data Laporan Tersinkronisasi' },
     { key: 'Laporan WBS', label: 'Laporan WBS' },
+    { key: 'Pengajuan Direksi', label: 'Pengajuan Direksi' },
+    { key: 'Purchase Direksi', label: 'Purchase (Direksi)' },
+    { key: 'Marketing Support Direksi', label: 'Marketing Support (Direksi)' },
+    { key: 'Riwayat Pengajuan Direksi', label: 'Riwayat Pengajuan (Direksi)' },
 ];
 
 const FEATURE_GROUPS = {
@@ -105,6 +109,12 @@ const FEATURE_GROUPS = {
         { label: 'Data Piutang', db: 'Data Piutang' },
         { label: 'Persetujuan Pembayaran', db: 'Persetujuan Pembayaran' },
         { label: 'Persetujuan UC', db: 'Menu Persetujuan UC' },
+    ],
+    Direksi: [
+        { label: 'Pengajuan Direksi', db: 'Pengajuan Direksi' },
+        { label: 'Purchase', db: 'Purchase Direksi' },
+        { label: 'Marketing Support', db: 'Marketing Support Direksi' },
+        { label: 'Riwayat Pengajuan', db: 'Riwayat Pengajuan Direksi' },
     ],
     Logistik: [
         { label: 'Laporan Logistik', db: 'Laporan Logistik' },

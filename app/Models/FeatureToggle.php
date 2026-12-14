@@ -56,7 +56,60 @@ class FeatureToggle extends Model
             'Profil & Akun',
             'Data Laporan Tersinkronisasi',
             'Dashboard Laporan',
+            'Pengajuan Direksi',
+            'Purchase Direksi',
+            'Marketing Support Direksi',
+            'Riwayat Pengajuan Direksi',
         ];
+    }
+
+    /**
+     * Features enforced strictly fail-closed per user toggle without role hardcoding.
+     */
+    public static function strictFeatureNames(): array
+    {
+        return [
+            'Pengajuan Direksi',
+            'Purchase Direksi',
+            'Marketing Support Direksi',
+            'Riwayat Pengajuan Direksi',
+        ];
+    }
+
+    /**
+     * Fail-closed per-user feature toggle check (no role hardcoding).
+     */
+    public static function userHasFeatureStrict($user, string $featureName): bool
+    {
+        if (!$user || empty($user->id)) {
+            return false;
+        }
+
+        try {
+            if (!Schema::hasTable('feature_toggles')) {
+                return false;
+            }
+            self::ensureAllFeaturesExist();
+
+            $normTarget = self::normalizeFeatureKey($featureName);
+            $userIdStr = (string) $user->id;
+            $features = self::all();
+
+            foreach ($features as $feature) {
+                if (self::normalizeFeatureKey((string) $feature->name) === $normTarget) {
+                    if (!(bool) $feature->is_active) {
+                        return false;
+                    }
+                    $disabledUsers = json_decode($feature->disabled_for_users, true) ?? [];
+                    $disabledUserIds = array_map('strval', (array) $disabledUsers);
+                    return !in_array($userIdStr, $disabledUserIds, true);
+                }
+            }
+
+            return false;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     /**
@@ -282,12 +335,35 @@ class FeatureToggle extends Model
                 ->map(fn($n) => self::normalizeFeatureKey((string)$n))
                 ->toArray();
 
+            $strictNormKeys = array_map(
+                fn($n) => self::normalizeFeatureKey($n),
+                self::strictFeatureNames()
+            );
+
+            $defaultStrictDisabled = null;
+
             foreach (self::allFeatureNames() as $name) {
-                if (!in_array(self::normalizeFeatureKey($name), $existing, true)) {
+                $normName = self::normalizeFeatureKey($name);
+                if (!in_array($normName, $existing, true)) {
+                    $disabledList = [];
+                    if (in_array($normName, $strictNormKeys, true)) {
+                        if ($defaultStrictDisabled === null) {
+                            $defaultStrictDisabled = [];
+                            $userMgmtToggle = self::all()->first(
+                                fn($f) => self::normalizeFeatureKey((string) $f->name) === self::normalizeFeatureKey('Data Pengguna')
+                            );
+                            if ($userMgmtToggle) {
+                                $parsed = json_decode($userMgmtToggle->disabled_for_users, true) ?? [];
+                                $defaultStrictDisabled = array_values(array_unique(array_map('strval', (array) $parsed)));
+                            }
+                        }
+                        $disabledList = $defaultStrictDisabled;
+                    }
+
                     self::create([
                         'name' => $name,
                         'is_active' => true,
-                        'disabled_for_users' => json_encode([]),
+                        'disabled_for_users' => json_encode($disabledList),
                     ]);
                 }
             }

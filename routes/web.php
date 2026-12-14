@@ -394,6 +394,51 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('payment-requests/{payment_request}/reject', [\App\Http\Controllers\PaymentRequestController::class, 'reject'])->name('payment-requests.reject');
         Route::post('payment-requests/{payment_request}/revise', [\App\Http\Controllers\PaymentRequestController::class, 'revise'])->name('payment-requests.revise');
     });
+
+    // Modul Direksi (Fail-closed per-user Feature Toggle, tanpa hardcode role)
+    Route::prefix('direksi')->name('direksi.')->group(function () {
+        // Pengajuan Direksi
+        Route::get('/pengajuan', [\App\Http\Controllers\DireksiController::class, 'pengajuanIndex'])->name('pengajuan.index');
+        Route::get('/create', [\App\Http\Controllers\DireksiController::class, 'create'])->name('create');
+        Route::post('/pengajuan', [\App\Http\Controllers\DireksiController::class, 'store'])->name('store');
+        Route::get('/pengajuan/{id}', [\App\Http\Controllers\DireksiController::class, 'pengajuanShow'])->whereNumber('id')->name('pengajuan.show');
+        Route::get('/{id}/edit', [\App\Http\Controllers\DireksiController::class, 'edit'])->whereNumber('id')->name('edit');
+        Route::put('/{id}', [\App\Http\Controllers\DireksiController::class, 'update'])->whereNumber('id')->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\DireksiController::class, 'destroy'])->whereNumber('id')->name('destroy');
+
+        // Draft Sementara Purchase & Marketing Support
+        Route::get('/purchase', [\App\Http\Controllers\DireksiController::class, 'purchaseIndex'])->name('purchase.index');
+        Route::get('/marketing-support', [\App\Http\Controllers\DireksiController::class, 'marketingSupportIndex'])->name('marketing-support.index');
+        Route::post('/drafts', [\App\Http\Controllers\DireksiController::class, 'storeDrafts'])->name('drafts.store');
+        Route::put('/drafts/{id}', [\App\Http\Controllers\DireksiController::class, 'updateDraft'])->whereNumber('id')->name('drafts.update');
+        Route::delete('/drafts/{id}', [\App\Http\Controllers\DireksiController::class, 'destroyDraft'])->whereNumber('id')->name('drafts.destroy');
+
+        // Data Pembanding Hutang & CN
+        Route::get('/pembanding', [\App\Http\Controllers\DireksiController::class, 'pembandingIndex'])->name('pembanding.index');
+        Route::post('/pembanding', [\App\Http\Controllers\DireksiController::class, 'storePembanding'])->name('pembanding.store');
+        Route::put('/pembanding/{id}', [\App\Http\Controllers\DireksiController::class, 'updatePembanding'])->whereNumber('id')->name('pembanding.update');
+        Route::delete('/pembanding/{id}', [\App\Http\Controllers\DireksiController::class, 'destroyPembanding'])->whereNumber('id')->name('pembanding.destroy');
+
+        // Riwayat Pengajuan Khusus Direksi
+        Route::get('/riwayat', [\App\Http\Controllers\DireksiController::class, 'riwayatIndex'])->name('riwayat.index');
+        Route::get('/riwayat/{id}', [\App\Http\Controllers\DireksiController::class, 'riwayatShow'])->whereNumber('id')->name('riwayat.show');
+        Route::post('/riwayat/{id}/items/{itemId}/approve', [\App\Http\Controllers\DireksiController::class, 'toggleItemApprove'])
+            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.approve');
+        Route::post('/riwayat/{id}/items/{itemId}/partial', [\App\Http\Controllers\DireksiController::class, 'setItemPartial'])
+            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.partial');
+        Route::post('/riwayat/{id}/items/{itemId}/note', [\App\Http\Controllers\DireksiController::class, 'saveItemNote'])
+            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.note');
+        Route::post('/riwayat/{id}/sections/{sectionCode}/bulk', [\App\Http\Controllers\DireksiController::class, 'bulkSectionApprove'])
+            ->whereNumber('id')->name('riwayat.sections.bulk');
+        Route::post('/riwayat/{id}/bulk', [\App\Http\Controllers\DireksiController::class, 'bulkDocumentApprove'])
+            ->whereNumber('id')->name('riwayat.bulk');
+        Route::post('/riwayat/{id}/note', [\App\Http\Controllers\DireksiController::class, 'saveDocumentNote'])
+            ->whereNumber('id')->name('riwayat.note');
+
+        // Ekspor PDF
+        Route::get('/{id}/pdf', [\App\Http\Controllers\DireksiController::class, 'downloadPdf'])
+            ->whereNumber('id')->middleware('can.pdf')->name('pdf');
+    });
 });
 
 Route::middleware('auth')->group(function () {

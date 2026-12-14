@@ -21,6 +21,7 @@ import {
     Wallet,
     BookOpen,
     Download,
+    Landmark,
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 import axios from 'axios';
@@ -124,6 +125,13 @@ export default function Authenticated({ user, header, children }) {
 
     const hasFeature = (featureName) => {
         if (!auth?.active_feature_names) return true;
+        const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const target = norm(featureName);
+        return auth.active_feature_names.some(f => norm(f) === target);
+    };
+
+    const hasStrictFeature = (featureName) => {
+        if (!Array.isArray(auth?.active_feature_names)) return false;
         const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         const target = norm(featureName);
         return auth.active_feature_names.some(f => norm(f) === target);
@@ -285,6 +293,36 @@ export default function Authenticated({ user, header, children }) {
                 { name: 'Data Piutang', href: route('receivables.index'), active: url.startsWith('/receivables'), show: hasFeature('Data Piutang') },
                 { name: 'Persetujuan Pembayaran', href: route('payment-approvals.index'), active: url.startsWith('/payment-approvals'), show: hasFeature('Persetujuan Pembayaran') },
                 { name: 'Persetujuan UC', href: route('requests.uc.approval.index'), active: url.startsWith('/requests/uc-approval'), show: hasFeature('Menu Persetujuan UC') },
+            ]
+        },
+        {
+            name: 'Direksi', icon: Landmark,
+            active: url.startsWith('/direksi'),
+            children: [
+                {
+                    name: 'Pengajuan Direksi',
+                    href: route('direksi.pengajuan.index'),
+                    active: url.startsWith('/direksi/pengajuan') || url === '/direksi/create' || /^\/direksi\/\d+\/edit/.test(url) || url.startsWith('/direksi/pembanding'),
+                    show: hasStrictFeature('Pengajuan Direksi'),
+                },
+                {
+                    name: 'Purchase',
+                    href: route('direksi.purchase.index'),
+                    active: url.startsWith('/direksi/purchase'),
+                    show: hasStrictFeature('Purchase Direksi'),
+                },
+                {
+                    name: 'Marketing Support',
+                    href: route('direksi.marketing-support.index'),
+                    active: url.startsWith('/direksi/marketing-support'),
+                    show: hasStrictFeature('Marketing Support Direksi'),
+                },
+                {
+                    name: 'Riwayat Pengajuan',
+                    href: route('direksi.riwayat.index'),
+                    active: url.startsWith('/direksi/riwayat'),
+                    show: hasStrictFeature('Riwayat Pengajuan Direksi'),
+                },
             ]
         },
         {
@@ -644,6 +682,9 @@ export default function Authenticated({ user, header, children }) {
                         'marketing': 'Form Marketing',
                         'izin': 'Izin/Sakit',
                         'Pemetaan Outlet': 'Pemetaan',
+                        'Purchase Direksi': 'Purchase',
+                        'Marketing Support Direksi': 'Marketing Support',
+                        'Riwayat Pengajuan Direksi': 'Riwayat Pengajuan',
                     };
                     const prefs = rawPrefs.map(p => keyMap[p] || p);
                     

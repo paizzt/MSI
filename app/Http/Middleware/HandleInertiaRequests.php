@@ -65,7 +65,7 @@ class HandleInertiaRequests extends Middleware
                         $active_feature_names[] = 'Unduh PDF';
                     }
                 } else {
-                    if (!$isDisabled) {
+                    if ((bool) $feature->is_active && !$isDisabled) {
                         $active_features[] = $feature->id;
                         $active_feature_names[] = $feature->name;
                     }
