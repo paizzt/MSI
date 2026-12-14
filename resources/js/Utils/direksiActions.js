@@ -12,7 +12,7 @@ export function promptDeleteDireksi(record, { onStart, onFinish } = {}) {
         text: `Pengajuan ${record.company_name || ''} (${formatRupiah(record.grand_total)}) akan dihapus.`.trim(),
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonColor: '#dc2626',
+        confirmButtonColor: '#9c1a1c',
         cancelButtonColor: '#475569',
         confirmButtonText: 'Ya, Hapus',
         cancelButtonText: 'Batal',

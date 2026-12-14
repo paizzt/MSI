@@ -564,9 +564,9 @@ export const computeDireksiRecordMetrics = (record) => {
 export const getDireksiStatusMeta = (status) => {
     switch (status) {
         case 'approved':
-            return { label: 'Approve', badgeClass: 'bg-emerald-700 text-white', dotClass: 'bg-emerald-700' };
+            return { label: 'Approve', badgeClass: 'bg-blue-600 text-white', dotClass: 'bg-blue-600' };
         case 'partial':
-            return { label: 'Sebagian', badgeClass: 'bg-blue-600 text-white', dotClass: 'bg-blue-600' };
+            return { label: 'Sebagian', badgeClass: 'bg-msi-blue-600 text-white', dotClass: 'bg-msi-blue-600' };
         case 'pending':
         default:
             return { label: 'Belum', badgeClass: 'bg-amber-700 text-white', dotClass: 'bg-amber-700' };
@@ -620,9 +620,9 @@ export const getLogActionMeta = (action) => {
         case 'item_approved':
         case 'all_approved':
         case 'approved':
-            return { label: 'Di-approve', badgeClass: 'bg-emerald-700 text-white', dotClass: 'bg-emerald-700' };
+            return { label: 'Di-approve', badgeClass: 'bg-blue-600 text-white', dotClass: 'bg-blue-600' };
         case 'item_partial':
-            return { label: 'Approve Sebagian', badgeClass: 'bg-blue-600 text-white', dotClass: 'bg-blue-600' };
+            return { label: 'Approve Sebagian', badgeClass: 'bg-msi-blue-600 text-white', dotClass: 'bg-msi-blue-600' };
         case 'item_unapproved':
         case 'all_unapproved':
             return { label: 'Batal Approve', badgeClass: 'bg-slate-700 text-white', dotClass: 'bg-slate-600' };

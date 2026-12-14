@@ -39,7 +39,7 @@
             display: inline-block;
         }
         .header-title-cell {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border-top: 0.75pt solid #94a3b8;
             border-bottom: none;
@@ -50,7 +50,7 @@
         }
         .header-status-cell {
             width: 19%;
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             border-top: 0.75pt solid #94a3b8;
             border-bottom: none;
             border-left: none;
@@ -78,7 +78,7 @@
             font-size: 8.2px;
         }
         .meta-label {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             font-weight: bold;
             width: 16%;
@@ -90,7 +90,7 @@
             width: 34%;
         }
         .section-bar {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border: 0.75pt solid #94a3b8;
             border-bottom: none;
@@ -101,7 +101,7 @@
             letter-spacing: 0.2px;
         }
         .data-table th {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border: 0.75pt solid #94a3b8;
             padding: 4px 5px;
@@ -128,7 +128,7 @@
         }
         .amt-partial {
             display: block;
-            color: #1d4ed8;
+            color: #1f6e43;
             font-weight: bold;
         }
         .amt-strike {
@@ -140,7 +140,7 @@
         }
         .acc-on {
             display: inline-block;
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border: none;
             font-weight: bold;
@@ -151,7 +151,7 @@
         .acc-partial {
             display: inline-block;
             background-color: #ffffff;
-            color: #1d4ed8;
+            color: #1f6e43;
             border: none;
             font-weight: bold;
             font-size: 6.3px;
@@ -176,7 +176,7 @@
             border: 0.75pt solid #94a3b8;
         }
         .subtotal-row td {
-            background-color: #1d4ed8 !important;
+            background-color: #1f6e43 !important;
             color: #ffffff;
             font-weight: bold;
             font-size: 8px;
@@ -196,7 +196,7 @@
             page-break-inside: avoid;
         }
         .recap-header {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border: 0.75pt solid #94a3b8;
             border-bottom: none;
@@ -224,7 +224,7 @@
             white-space: nowrap;
         }
         .recap-grand td {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             font-size: 9.2px;
             border: 0.75pt solid #94a3b8;
@@ -234,7 +234,7 @@
             page-break-inside: avoid;
         }
         .sign-table th {
-            background-color: #1d4ed8;
+            background-color: #1f6e43;
             color: #ffffff;
             border: 0.75pt solid #94a3b8;
             padding: 5px;
@@ -251,14 +251,14 @@
         .text-right { text-align: right !important; white-space: nowrap; }
         .text-center { text-align: center !important; }
         .muted { color: #475569; font-style: italic; }
-        .dir-note { color: #1d4ed8; font-weight: bold; font-size: 7.2px; margin-top: 2px; }
+        .dir-note { color: #1f6e43; font-weight: bold; font-size: 7.2px; margin-top: 2px; }
         .status-badge {
             display: inline-block;
             padding: 3.5px 9px;
             font-size: 7.4px;
             font-weight: bold;
             background-color: #ffffff;
-            color: #1d4ed8;
+            color: #1f6e43;
             border: none;
             border-radius: 2px;
         }
@@ -820,7 +820,7 @@
             </td>
             <td style="height: 62px; vertical-align: bottom;">
                 @if($m['approved_items'] > 0)
-                    <div style="font-size: 7.4px; font-weight: bold; color: #1d4ed8; margin-bottom: 12px;">
+                    <div style="font-size: 7.4px; font-weight: bold; color: #1f6e43; margin-bottom: 12px;">
                         {{ $m['derived_status'] === 'approved' ? 'APPROVE SEMUA' : 'APPROVE SEBAGIAN (' . $m['approved_items'] . '/' . $m['total_items'] . ')' }}
                         {{ $direksi->approved_at ? $direksi->approved_at->format('d/m/Y H:i') : '' }}
                     </div>

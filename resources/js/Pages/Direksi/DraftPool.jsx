@@ -82,7 +82,7 @@ function StatusBadge({ item }) {
             : null;
         return (
             <div className="inline-flex flex-col items-start sm:items-end gap-0.5">
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-600 text-white whitespace-nowrap">
                     Terkirim
                 </span>
                 {reqDate && (
@@ -95,7 +95,7 @@ function StatusBadge({ item }) {
     }
 
     return (
-        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 whitespace-nowrap">
+        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-700 text-white whitespace-nowrap">
             Draft
         </span>
     );
@@ -443,7 +443,7 @@ export default function DraftPool({
             showCancelButton: true,
             confirmButtonText: 'Ya, Hapus',
             cancelButtonText: 'Batal',
-            confirmButtonColor: '#dc2626',
+            confirmButtonColor: '#9c1a1c',
         }).then((res) => {
             if (!res.isConfirmed) return;
             setDeletingId(item.id);
@@ -632,7 +632,7 @@ export default function DraftPool({
                                             onClick={() => handleSectionChange(sec.key)}
                                             className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 tabular-nums border ${
                                                 active
-                                                    ? 'bg-slate-900 text-white border-slate-900'
+                                                    ? 'bg-blue-600 text-white border-blue-600'
                                                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                                             }`}
                                         >
@@ -991,7 +991,7 @@ function DraftSectionBlock({ code, title, count, total, onQuickAdd, children }) 
         <div>
             <div className="px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                    <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                         {code}
                     </span>
                     <h2 className="text-sm font-bold text-slate-900">

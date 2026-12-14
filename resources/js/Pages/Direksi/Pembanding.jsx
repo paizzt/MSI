@@ -359,7 +359,7 @@ export default function Pembanding({
             showCancelButton: true,
             confirmButtonText: 'Hapus',
             cancelButtonText: 'Batal',
-            confirmButtonColor: '#b91c1c',
+            confirmButtonColor: '#9c1a1c',
             cancelButtonColor: '#475569',
         }).then((result) => {
             if (!result.isConfirmed) {

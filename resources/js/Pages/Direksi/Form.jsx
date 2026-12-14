@@ -848,7 +848,7 @@ export default function Form({
                                                     key={draft.id}
                                                     className={`flex items-start gap-3 p-3 rounded-xl border transition-colors cursor-pointer ${
                                                         isChecked
-                                                            ? 'bg-blue-50/70 border-blue-400'
+                                                            ? 'bg-white border-blue-600 ring-1 ring-blue-600'
                                                             : 'bg-white border-slate-200 hover:bg-slate-50'
                                                     }`}
                                                 >
@@ -861,7 +861,7 @@ export default function Form({
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                                                <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold whitespace-nowrap">
+                                                                <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold whitespace-nowrap">
                                                                     {sectionLabel}
                                                                 </span>
                                                                 <span className="text-[11px] font-semibold text-slate-600">
@@ -913,7 +913,7 @@ export default function Form({
                 <section id="seksi-01" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 01
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -1189,7 +1189,7 @@ export default function Form({
                 <section id="seksi-02" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 02
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -1405,7 +1405,7 @@ export default function Form({
                 <section id="seksi-03" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 03
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -1531,7 +1531,7 @@ export default function Form({
                 <section id="seksi-04" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 04
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -1740,7 +1740,7 @@ export default function Form({
                 >
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 05
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -2007,7 +2007,7 @@ export default function Form({
                 >
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold tabular-nums">
                                 06
                             </span>
                             <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -2218,7 +2218,7 @@ export default function Form({
 
                 {/* REKAPITULASI KEBUTUHAN DAN SALDO */}
                 <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                    <div className="px-5 py-3.5 bg-slate-900 text-white">
+                    <div className="px-5 py-3.5 bg-[#0D281D] text-white">
                         <h2 className="text-sm sm:text-base font-bold uppercase tracking-wider">
                             Rekapitulasi Kebutuhan dan Saldo
                         </h2>
@@ -2296,13 +2296,13 @@ export default function Form({
                                 <span className="font-bold text-slate-900 text-base block">
                                     Update Saldo Setelah Pengeluaran
                                 </span>
-                                <span className={`text-xs font-semibold ${isDeficit ? 'text-red-700' : 'text-emerald-700'}`}>
+                                <span className={`text-xs font-semibold ${isDeficit ? 'text-red-700' : 'text-blue-700'}`}>
                                     {isDeficit ? 'Defisit' : 'Cukup'}
                                 </span>
                             </div>
                             <span
                                 className={`font-black text-lg sm:text-xl tabular-nums shrink-0 ${
-                                    isDeficit ? 'text-red-700' : 'text-emerald-700'
+                                    isDeficit ? 'text-red-700' : 'text-blue-700'
                                 }`}
                             >
                                 {formatRupiah(totals.remainingBalance)}
