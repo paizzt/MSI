@@ -74,26 +74,6 @@ class DashboardController extends Controller
             return $data;
         });
 
-        try {
-            \App\Http\Controllers\DireksiController::ensureTablesExist();
-            if (\Illuminate\Support\Facades\Schema::hasTable('direksi_requests')) {
-                $stats['direksi_pengajuan_count'] = \App\Models\FeatureToggle::userHasFeatureStrict($user, 'Pengajuan Direksi')
-                    ? \App\Models\DireksiRequest::count()
-                    : 0;
-                $stats['direksi_riwayat_pending_count'] = \App\Models\FeatureToggle::userHasFeatureStrict($user, 'Riwayat Pengajuan Direksi')
-                    ? \App\Models\DireksiRequest::whereIn('status', ['pending', 'partial'])->count()
-                    : 0;
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('direksi_draft_items')) {
-                $stats['direksi_purchase_draft_count'] = \App\Models\FeatureToggle::userHasFeatureStrict($user, 'Purchase Direksi')
-                    ? \App\Models\DireksiDraftItem::where('source_module', 'purchase')->where('status', 'draft')->count()
-                    : 0;
-                $stats['direksi_marketing_draft_count'] = \App\Models\FeatureToggle::userHasFeatureStrict($user, 'Marketing Support Direksi')
-                    ? \App\Models\DireksiDraftItem::where('source_module', 'marketing_support')->where('status', 'draft')->count()
-                    : 0;
-            }
-        } catch (\Throwable $e) {}
-
         return Inertia::render('Dashboard', [
             'stats' => $stats,
             'isAdmin' => $isAdmin

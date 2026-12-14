@@ -1,6 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, Link } from '@inertiajs/react';
-import { Users, CreditCard, Building, FileText, ClipboardList, Package, Archive, X, LayoutDashboard, Camera, Briefcase, Search, FileSignature, CheckCircle, FileSpreadsheet, Box, Map, Truck, ShieldCheck, FileClock, Bell, User, Landmark, ShoppingCart, Megaphone } from 'lucide-react';
+import { Users, CreditCard, Building, FileText, ClipboardList, Package, Archive, X, LayoutDashboard, Camera, Briefcase, Search, FileSignature, CheckCircle, FileSpreadsheet, Box, Map, Truck, ShieldCheck, FileClock, Bell, User, Landmark } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Modal from '@/Components/Modal';
 
@@ -94,16 +94,28 @@ export default function Dashboard({ auth, stats, isAdmin }) {
             'Dashboard Laporan': { title: '', value: 'Dash Laporan', icon: LayoutDashboard, color: 'emerald', action: () => router.visit(route('reports.index')) },
             'Data Laporan Tersinkronisasi': { title: '', value: 'Data Laporan', icon: FileSpreadsheet, color: 'emerald', action: () => router.visit(route('spreadsheet.index')) },
             'Pengajuan Direksi': hasStrictFeature('Pengajuan Direksi')
-                ? { title: 'Pengajuan Direksi', value: stats.direksi_pengajuan_count ?? 0, icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.pengajuan.index')) }
+                ? { title: '', value: 'Pengajuan Direksi', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.pengajuan')) }
+                : null,
+            'Pengajuan + Histori': hasStrictFeature('Pengajuan Direksi')
+                ? { title: '', value: 'Pengajuan Direksi', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.pengajuan')) }
+                : null,
+            'Purchase': hasStrictFeature('Purchase Direksi')
+                ? { title: '', value: 'Purchase', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.purchase.index')) }
                 : null,
             'Purchase Direksi': hasStrictFeature('Purchase Direksi')
-                ? { title: 'Draft Purchase', value: stats.direksi_purchase_draft_count ?? 0, icon: ShoppingCart, color: 'blue', action: () => router.visit(route('direksi.purchase.index')) }
+                ? { title: '', value: 'Purchase', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.purchase.index')) }
+                : null,
+            'Marketing Support': hasStrictFeature('Marketing Support Direksi')
+                ? { title: '', value: 'Marketing Support', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.marketing-support.index')) }
                 : null,
             'Marketing Support Direksi': hasStrictFeature('Marketing Support Direksi')
-                ? { title: 'Draft CN Marketing', value: stats.direksi_marketing_draft_count ?? 0, icon: Megaphone, color: 'blue', action: () => router.visit(route('direksi.marketing-support.index')) }
+                ? { title: '', value: 'Marketing Support', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.marketing-support.index')) }
+                : null,
+            'Riwayat Pengajuan': hasStrictFeature('Riwayat Pengajuan Direksi')
+                ? { title: '', value: 'Riwayat Pengajuan', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.riwayat')) }
                 : null,
             'Riwayat Pengajuan Direksi': hasStrictFeature('Riwayat Pengajuan Direksi')
-                ? { title: 'Belum Approve Direksi', value: stats.direksi_riwayat_pending_count ?? 0, icon: CheckCircle, color: 'blue', action: () => router.visit(route('direksi.riwayat.index')) }
+                ? { title: '', value: 'Riwayat Pengajuan', icon: Landmark, color: 'blue', action: () => router.visit(route('direksi.riwayat')) }
                 : null,
         };
 

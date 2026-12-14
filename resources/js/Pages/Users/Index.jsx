@@ -78,9 +78,9 @@ const MENU_PREFERENCE_OPTIONS = [
     { key: 'Data Laporan Tersinkronisasi', label: 'Data Laporan Tersinkronisasi' },
     { key: 'Laporan WBS', label: 'Laporan WBS' },
     { key: 'Pengajuan Direksi', label: 'Pengajuan Direksi' },
-    { key: 'Purchase Direksi', label: 'Purchase (Direksi)' },
-    { key: 'Marketing Support Direksi', label: 'Marketing Support (Direksi)' },
-    { key: 'Riwayat Pengajuan Direksi', label: 'Riwayat Pengajuan (Direksi)' },
+    { key: 'Purchase', label: 'Purchase (Direksi)' },
+    { key: 'Marketing Support', label: 'Marketing Support (Direksi)' },
+    { key: 'Riwayat Pengajuan', label: 'Riwayat Pengajuan (Direksi)' },
 ];
 
 const FEATURE_GROUPS = {

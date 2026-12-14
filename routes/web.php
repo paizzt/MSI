@@ -395,50 +395,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('payment-requests/{payment_request}/revise', [\App\Http\Controllers\PaymentRequestController::class, 'revise'])->name('payment-requests.revise');
     });
 
-    // Modul Direksi (Fail-closed per-user Feature Toggle, tanpa hardcode role)
-    Route::prefix('direksi')->name('direksi.')->group(function () {
-        // Pengajuan Direksi
-        Route::get('/pengajuan', [\App\Http\Controllers\DireksiController::class, 'pengajuanIndex'])->name('pengajuan.index');
-        Route::get('/create', [\App\Http\Controllers\DireksiController::class, 'create'])->name('create');
-        Route::post('/pengajuan', [\App\Http\Controllers\DireksiController::class, 'store'])->name('store');
-        Route::get('/pengajuan/{id}', [\App\Http\Controllers\DireksiController::class, 'pengajuanShow'])->whereNumber('id')->name('pengajuan.show');
-        Route::get('/{id}/edit', [\App\Http\Controllers\DireksiController::class, 'edit'])->whereNumber('id')->name('edit');
-        Route::put('/{id}', [\App\Http\Controllers\DireksiController::class, 'update'])->whereNumber('id')->name('update');
-        Route::delete('/{id}', [\App\Http\Controllers\DireksiController::class, 'destroy'])->whereNumber('id')->name('destroy');
-
-        // Draft Sementara Purchase & Marketing Support
-        Route::get('/purchase', [\App\Http\Controllers\DireksiController::class, 'purchaseIndex'])->name('purchase.index');
-        Route::get('/marketing-support', [\App\Http\Controllers\DireksiController::class, 'marketingSupportIndex'])->name('marketing-support.index');
-        Route::post('/drafts', [\App\Http\Controllers\DireksiController::class, 'storeDrafts'])->name('drafts.store');
-        Route::put('/drafts/{id}', [\App\Http\Controllers\DireksiController::class, 'updateDraft'])->whereNumber('id')->name('drafts.update');
-        Route::delete('/drafts/{id}', [\App\Http\Controllers\DireksiController::class, 'destroyDraft'])->whereNumber('id')->name('drafts.destroy');
-
-        // Data Pembanding Hutang & CN
-        Route::get('/pembanding', [\App\Http\Controllers\DireksiController::class, 'pembandingIndex'])->name('pembanding.index');
-        Route::post('/pembanding', [\App\Http\Controllers\DireksiController::class, 'storePembanding'])->name('pembanding.store');
-        Route::put('/pembanding/{id}', [\App\Http\Controllers\DireksiController::class, 'updatePembanding'])->whereNumber('id')->name('pembanding.update');
-        Route::delete('/pembanding/{id}', [\App\Http\Controllers\DireksiController::class, 'destroyPembanding'])->whereNumber('id')->name('pembanding.destroy');
-
-        // Riwayat Pengajuan Khusus Direksi
-        Route::get('/riwayat', [\App\Http\Controllers\DireksiController::class, 'riwayatIndex'])->name('riwayat.index');
-        Route::get('/riwayat/{id}', [\App\Http\Controllers\DireksiController::class, 'riwayatShow'])->whereNumber('id')->name('riwayat.show');
-        Route::post('/riwayat/{id}/items/{itemId}/approve', [\App\Http\Controllers\DireksiController::class, 'toggleItemApprove'])
-            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.approve');
-        Route::post('/riwayat/{id}/items/{itemId}/partial', [\App\Http\Controllers\DireksiController::class, 'setItemPartial'])
-            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.partial');
-        Route::post('/riwayat/{id}/items/{itemId}/note', [\App\Http\Controllers\DireksiController::class, 'saveItemNote'])
-            ->whereNumber('id')->whereNumber('itemId')->name('riwayat.items.note');
-        Route::post('/riwayat/{id}/sections/{sectionCode}/bulk', [\App\Http\Controllers\DireksiController::class, 'bulkSectionApprove'])
-            ->whereNumber('id')->name('riwayat.sections.bulk');
-        Route::post('/riwayat/{id}/bulk', [\App\Http\Controllers\DireksiController::class, 'bulkDocumentApprove'])
-            ->whereNumber('id')->name('riwayat.bulk');
-        Route::post('/riwayat/{id}/note', [\App\Http\Controllers\DireksiController::class, 'saveDocumentNote'])
-            ->whereNumber('id')->name('riwayat.note');
-
-        // Ekspor PDF
-        Route::get('/{id}/pdf', [\App\Http\Controllers\DireksiController::class, 'downloadPdf'])
-            ->whereNumber('id')->middleware('can.pdf')->name('pdf');
-    });
+    // Direksi (Sub-menu Pengajuan Direksi, Purchase, Marketing Support & Riwayat Pengajuan, dikontrol lewat Feature Toggle)
+    Route::get('direksi', [\App\Http\Controllers\DireksiRequestController::class, 'redirectEntry'])->name('direksi.index');
+    Route::get('direksi/pengajuan', [\App\Http\Controllers\DireksiRequestController::class, 'pengajuan'])->name('direksi.pengajuan');
+    Route::get('direksi/create', [\App\Http\Controllers\DireksiRequestController::class, 'create'])->name('direksi.create');
+    Route::post('direksi', [\App\Http\Controllers\DireksiRequestController::class, 'store'])->name('direksi.store');
+    Route::get('direksi/purchase', [\App\Http\Controllers\DireksiRequestController::class, 'purchase'])->name('direksi.purchase.index');
+    Route::post('direksi/purchase', [\App\Http\Controllers\DireksiRequestController::class, 'storePurchase'])->name('direksi.purchase.store');
+    Route::put('direksi/purchase/{draftItem}', [\App\Http\Controllers\DireksiRequestController::class, 'updatePurchase'])->name('direksi.purchase.update');
+    Route::delete('direksi/purchase/{draftItem}', [\App\Http\Controllers\DireksiRequestController::class, 'destroyPurchase'])->name('direksi.purchase.destroy');
+    Route::get('direksi/marketing-support', [\App\Http\Controllers\DireksiRequestController::class, 'marketingSupport'])->name('direksi.marketing-support.index');
+    Route::post('direksi/marketing-support', [\App\Http\Controllers\DireksiRequestController::class, 'storeMarketingSupport'])->name('direksi.marketing-support.store');
+    Route::put('direksi/marketing-support/{draftItem}', [\App\Http\Controllers\DireksiRequestController::class, 'updateMarketingSupport'])->name('direksi.marketing-support.update');
+    Route::delete('direksi/marketing-support/{draftItem}', [\App\Http\Controllers\DireksiRequestController::class, 'destroyMarketingSupport'])->name('direksi.marketing-support.destroy');
+    Route::get('direksi/riwayat', [\App\Http\Controllers\DireksiRequestController::class, 'riwayat'])->name('direksi.riwayat');
+    Route::get('direksi/riwayat/{direksi}', [\App\Http\Controllers\DireksiRequestController::class, 'showRiwayat'])->name('direksi.riwayat.show');
+    Route::post('direksi/riwayat/{direksi}/toggle-item', [\App\Http\Controllers\DireksiRequestController::class, 'toggleItem'])->name('direksi.riwayat.toggle-item');
+    Route::post('direksi/riwayat/{direksi}/toggle-all', [\App\Http\Controllers\DireksiRequestController::class, 'toggleAll'])->name('direksi.riwayat.toggle-all');
+    Route::post('direksi/riwayat/{direksi}/notes', [\App\Http\Controllers\DireksiRequestController::class, 'updateNotes'])->name('direksi.riwayat.notes');
+    Route::post('direksi/riwayat/{direksi}/item-note', [\App\Http\Controllers\DireksiRequestController::class, 'updateItemNote'])->name('direksi.riwayat.item-note');
+    Route::get('direksi/pembanding', [\App\Http\Controllers\DireksiRequestController::class, 'pembanding'])->name('direksi.pembanding.index');
+    Route::post('direksi/pembanding', [\App\Http\Controllers\DireksiRequestController::class, 'storePembanding'])->name('direksi.pembanding.store');
+    Route::put('direksi/pembanding/{comparison}', [\App\Http\Controllers\DireksiRequestController::class, 'updatePembanding'])->name('direksi.pembanding.update');
+    Route::delete('direksi/pembanding/{comparison}', [\App\Http\Controllers\DireksiRequestController::class, 'destroyPembanding'])->name('direksi.pembanding.destroy');
+    Route::get('direksi/{direksi}', [\App\Http\Controllers\DireksiRequestController::class, 'show'])->name('direksi.show');
+    Route::get('direksi/{direksi}/edit', [\App\Http\Controllers\DireksiRequestController::class, 'edit'])->name('direksi.edit');
+    Route::put('direksi/{direksi}', [\App\Http\Controllers\DireksiRequestController::class, 'update'])->name('direksi.update');
+    Route::delete('direksi/{direksi}', [\App\Http\Controllers\DireksiRequestController::class, 'destroy'])->name('direksi.destroy');
+    Route::get('direksi/{direksi}/pdf', [\App\Http\Controllers\DireksiRequestController::class, 'downloadPdf'])->name('direksi.pdf')->middleware('can.pdf');
 });
 
 Route::middleware('auth')->group(function () {

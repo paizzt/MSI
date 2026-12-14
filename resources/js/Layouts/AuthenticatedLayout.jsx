@@ -301,8 +301,12 @@ export default function Authenticated({ user, header, children }) {
             children: [
                 {
                     name: 'Pengajuan Direksi',
-                    href: route('direksi.pengajuan.index'),
-                    active: url.startsWith('/direksi/pengajuan') || url === '/direksi/create' || /^\/direksi\/\d+\/edit/.test(url) || url.startsWith('/direksi/pembanding'),
+                    href: route('direksi.pengajuan'),
+                    active:
+                        url.startsWith('/direksi') &&
+                        !url.startsWith('/direksi/riwayat') &&
+                        !url.startsWith('/direksi/purchase') &&
+                        !url.startsWith('/direksi/marketing-support'),
                     show: hasStrictFeature('Pengajuan Direksi'),
                 },
                 {
@@ -319,7 +323,7 @@ export default function Authenticated({ user, header, children }) {
                 },
                 {
                     name: 'Riwayat Pengajuan',
-                    href: route('direksi.riwayat.index'),
+                    href: route('direksi.riwayat'),
                     active: url.startsWith('/direksi/riwayat'),
                     show: hasStrictFeature('Riwayat Pengajuan Direksi'),
                 },
@@ -682,6 +686,7 @@ export default function Authenticated({ user, header, children }) {
                         'marketing': 'Form Marketing',
                         'izin': 'Izin/Sakit',
                         'Pemetaan Outlet': 'Pemetaan',
+                        'Pengajuan + Histori': 'Pengajuan Direksi',
                         'Purchase Direksi': 'Purchase',
                         'Marketing Support Direksi': 'Marketing Support',
                         'Riwayat Pengajuan Direksi': 'Riwayat Pengajuan',

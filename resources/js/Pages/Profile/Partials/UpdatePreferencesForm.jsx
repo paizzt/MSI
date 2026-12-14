@@ -68,9 +68,9 @@ export default function UpdatePreferencesForm({ className = '' }) {
         { key: 'Data Laporan Tersinkronisasi', label: 'Data Laporan Tersinkronisasi' },
         { key: 'Laporan WBS', label: 'Laporan WBS' },
         { key: 'Pengajuan Direksi', label: 'Pengajuan Direksi' },
-        { key: 'Purchase Direksi', label: 'Purchase (Direksi)' },
-        { key: 'Marketing Support Direksi', label: 'Marketing Support (Direksi)' },
-        { key: 'Riwayat Pengajuan Direksi', label: 'Riwayat Pengajuan (Direksi)' },
+        { key: 'Purchase', label: 'Purchase (Direksi)' },
+        { key: 'Marketing Support', label: 'Marketing Support (Direksi)' },
+        { key: 'Riwayat Pengajuan', label: 'Riwayat Pengajuan (Direksi)' },
     ];
 
     return (
@@ -90,7 +90,11 @@ export default function UpdatePreferencesForm({ className = '' }) {
                                     (opt.key === 'Dashboard' && data.preferences.bottom_nav.includes('dashboard')) ||
                                     (opt.key === 'Ambil Absensi' && data.preferences.bottom_nav.includes('absensi')) ||
                                     (opt.key === 'Form Marketing' && data.preferences.bottom_nav.includes('marketing')) ||
-                                    (opt.key === 'Izin/Sakit' && data.preferences.bottom_nav.includes('izin'));
+                                    (opt.key === 'Izin/Sakit' && data.preferences.bottom_nav.includes('izin')) ||
+                                    (opt.key === 'Pengajuan Direksi' && data.preferences.bottom_nav.includes('Pengajuan + Histori')) ||
+                                    (opt.key === 'Purchase' && data.preferences.bottom_nav.includes('Purchase Direksi')) ||
+                                    (opt.key === 'Marketing Support' && data.preferences.bottom_nav.includes('Marketing Support Direksi')) ||
+                                    (opt.key === 'Riwayat Pengajuan' && data.preferences.bottom_nav.includes('Riwayat Pengajuan Direksi'));
                                 
                                 const isDisabled = !isChecked && (data.preferences.bottom_nav.length >= 4);
 
@@ -131,7 +135,11 @@ export default function UpdatePreferencesForm({ className = '' }) {
                                     (opt.key === 'Ambil Absensi' && data.preferences.dashboard.includes('attendance')) ||
                                     (opt.key === 'Form Marketing' && data.preferences.dashboard.includes('marketing')) ||
                                     (opt.key === 'Form UC' && data.preferences.dashboard.includes('uc')) ||
-                                    (opt.key === 'Input BHP' && data.preferences.dashboard.includes('bhp'));
+                                    (opt.key === 'Input BHP' && data.preferences.dashboard.includes('bhp')) ||
+                                    (opt.key === 'Pengajuan Direksi' && data.preferences.dashboard.includes('Pengajuan + Histori')) ||
+                                    (opt.key === 'Purchase' && data.preferences.dashboard.includes('Purchase Direksi')) ||
+                                    (opt.key === 'Marketing Support' && data.preferences.dashboard.includes('Marketing Support Direksi')) ||
+                                    (opt.key === 'Riwayat Pengajuan' && data.preferences.dashboard.includes('Riwayat Pengajuan Direksi'));
                                 
                                 const isDisabled = !isChecked && (data.preferences.dashboard.length >= 10);
 

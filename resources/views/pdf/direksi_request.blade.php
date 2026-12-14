@@ -2,740 +2,839 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Pengajuan Anggaran Direksi - {{ $requestData['company_name'] }}</title>
+    <title>Pengajuan Kebutuhan Anggaran - {{ $direksi->reference_number }}</title>
     <style>
         @page {
-            margin: 12mm 12mm 14mm 12mm;
-        }
-        * {
-            box-sizing: border-box;
+            margin: 1.2cm 1.2cm 1.5cm 1.2cm;
         }
         body {
             font-family: DejaVu Sans, Arial, Helvetica, sans-serif;
-            font-size: 8.5pt;
-            color: #0f172a;
+            font-size: 8.2px;
+            color: #000000;
             background-color: #ffffff;
             margin: 0;
             padding: 0;
-            line-height: 1.35;
         }
         table {
             width: 100%;
             border-collapse: collapse;
-            background-color: #ffffff;
         }
-        .header-wrap {
+        .header-table {
             width: 100%;
+            border-collapse: collapse;
+        }
+        .header-logo-cell {
+            width: 21%;
+            background-color: #ffffff;
             border: 0.75pt solid #94a3b8;
-            margin-bottom: 10px;
-            background-color: #ffffff;
-        }
-        .header-top td {
-            padding: 8px 10px;
-            vertical-align: middle;
-            background-color: #ffffff;
-            border-bottom: 0.75pt solid #94a3b8;
-        }
-        .logo-cell {
-            width: 140px;
+            border-bottom: none;
+            padding: 6px 10px;
             text-align: center;
+            vertical-align: middle;
+        }
+        .header-logo-img {
+            max-height: 38px;
+            max-width: 150px;
             background-color: #ffffff;
-            border-right: 0.75pt solid #94a3b8;
+            display: inline-block;
         }
-        .logo-cell img {
-            max-width: 120px;
-            max-height: 46px;
-        }
-        .company-name {
-            font-size: 12pt;
-            font-weight: bold;
-            color: #0f172a;
-            margin: 0 0 2px 0;
-        }
-        .company-address {
-            font-size: 7.5pt;
-            color: #334155;
-            margin: 0;
-        }
-        .title-bar {
+        .header-title-cell {
             background-color: #1d4ed8;
             color: #ffffff;
-            padding: 7px 10px;
-            font-size: 10.5pt;
-            font-weight: bold;
-            letter-spacing: 0.3px;
-            text-transform: uppercase;
+            border-top: 0.75pt solid #94a3b8;
+            border-bottom: none;
+            border-left: 0.75pt solid #94a3b8;
+            border-right: none;
+            padding: 9px 12px;
+            vertical-align: middle;
         }
-        .meta-table {
-            margin-bottom: 12px;
+        .header-status-cell {
+            width: 19%;
+            background-color: #1d4ed8;
+            border-top: 0.75pt solid #94a3b8;
+            border-bottom: none;
+            border-left: none;
+            border-right: 0.75pt solid #94a3b8;
+            padding: 9px 12px;
+            text-align: right;
+            vertical-align: middle;
+        }
+        .doc-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #ffffff;
+            margin: 0;
+            letter-spacing: 0.25px;
+        }
+        .doc-subtitle {
+            font-size: 7.4px;
+            font-weight: normal;
+            color: #ffffff;
+            margin: 3px 0 0 0;
         }
         .meta-table td {
             border: 0.75pt solid #94a3b8;
-            padding: 5px 8px;
-            background-color: #ffffff;
-            vertical-align: top;
+            padding: 4.5px 8px;
+            font-size: 8.2px;
         }
         .meta-label {
-            font-weight: bold;
-            color: #334155;
-            width: 15%;
-            white-space: nowrap;
-        }
-        .meta-val {
-            width: 35%;
-            color: #0f172a;
-        }
-        .section-block {
-            margin-bottom: 11px;
-        }
-        .section-title {
             background-color: #1d4ed8;
             color: #ffffff;
-            font-size: 9pt;
             font-weight: bold;
-            padding: 5px 8px;
+            width: 16%;
+        }
+        .meta-val {
+            background-color: #ffffff;
+            color: #000000;
+            font-weight: bold;
+            width: 34%;
+        }
+        .section-bar {
+            background-color: #1d4ed8;
+            color: #ffffff;
             border: 0.75pt solid #94a3b8;
             border-bottom: none;
-            text-transform: uppercase;
+            font-weight: bold;
+            font-size: 8.2px;
+            padding: 5px 8px;
+            margin-top: 10px;
+            letter-spacing: 0.2px;
         }
         .data-table th {
             background-color: #1d4ed8;
             color: #ffffff;
-            font-weight: bold;
-            font-size: 8pt;
-            padding: 5px 6px;
             border: 0.75pt solid #94a3b8;
-            text-align: left;
-        }
-        .data-table th.num,
-        .data-table td.num {
-            text-align: right;
-            white-space: nowrap;
-        }
-        .data-table th.center,
-        .data-table td.center {
+            padding: 4px 5px;
+            font-size: 7.2px;
+            font-weight: bold;
+            text-transform: uppercase;
             text-align: center;
         }
         .data-table td {
+            background-color: #ffffff;
+            border: 0.75pt solid #94a3b8;
+            padding: 3.8px 5px;
+            font-size: 7.8px;
+            color: #000000;
+            vertical-align: top;
+        }
+        .data-table tr.row-off td {
+            background-color: #ffffff;
+            color: #475569;
+        }
+        .amt-off {
+            text-decoration: line-through;
+            color: #475569;
+        }
+        .amt-partial {
+            display: block;
+            color: #1d4ed8;
+            font-weight: bold;
+        }
+        .amt-strike {
+            display: block;
+            text-decoration: line-through;
+            color: #475569;
+            font-size: 6.8px;
+            font-weight: normal;
+        }
+        .acc-on {
+            display: inline-block;
+            background-color: #1d4ed8;
+            color: #ffffff;
+            border: none;
+            font-weight: bold;
+            font-size: 6.3px;
+            padding: 1.5px 5px;
+            border-radius: 2px;
+        }
+        .acc-partial {
+            display: inline-block;
+            background-color: #ffffff;
+            color: #1d4ed8;
+            border: none;
+            font-weight: bold;
+            font-size: 6.3px;
+            padding: 1.5px 4px;
+        }
+        .acc-off {
+            display: inline-block;
+            background-color: #ffffff;
+            color: #475569;
+            border: none;
+            font-weight: bold;
+            font-size: 6.3px;
+            padding: 1.5px 4px;
+        }
+        .subcat-row td {
+            background-color: #ffffff !important;
+            color: #000000;
+            font-weight: bold;
+            font-size: 7.8px;
+            padding: 4px 6px;
+            text-align: left;
+            border: 0.75pt solid #94a3b8;
+        }
+        .subtotal-row td {
+            background-color: #1d4ed8 !important;
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 8px;
             border: 0.75pt solid #94a3b8;
             padding: 4.5px 6px;
-            background-color: #ffffff;
-            color: #0f172a;
-            vertical-align: top;
-            word-wrap: break-word;
         }
-        .group-row td {
-            background-color: #ffffff;
+        .subtotal-sub td {
+            background-color: #ffffff !important;
+            color: #000000;
             font-weight: bold;
-            color: #0f172a;
-            padding: 5px 6px;
+            font-size: 7.5px;
             border: 0.75pt solid #94a3b8;
-            text-transform: uppercase;
+            padding: 3.5px 6px;
         }
-        .total-row td {
-            background-color: #1d4ed8;
-            color: #ffffff;
-            font-weight: bold;
-            padding: 5.5px 6px;
-            border: 0.75pt solid #94a3b8;
-        }
-        .strike {
-            text-decoration: line-through;
-            color: #334155;
-            font-size: 7.5pt;
-        }
-        .approved-val {
-            font-weight: bold;
-            color: #0f172a;
-        }
-        .status-mono {
-            font-weight: bold;
-            color: #0f172a;
-            font-size: 7.5pt;
-            text-transform: uppercase;
-        }
-        .item-note {
-            font-size: 7.5pt;
-            color: #334155;
-            margin-top: 2px;
-        }
-        .note-box {
-            border: 0.75pt solid #94a3b8;
-            background-color: #ffffff;
-            margin-bottom: 10px;
-        }
-        .note-box-title {
-            background-color: #1d4ed8;
-            color: #ffffff;
-            font-weight: bold;
-            font-size: 8.5pt;
-            padding: 5px 8px;
-            border-bottom: 0.75pt solid #94a3b8;
-        }
-        .note-box-body {
-            padding: 7px 8px;
-            color: #0f172a;
-            background-color: #ffffff;
-            white-space: pre-line;
-        }
-        .rekap-table {
-            margin-top: 6px;
-            margin-bottom: 12px;
+        .recap-box {
+            margin-top: 12px;
             page-break-inside: avoid;
+        }
+        .recap-header {
+            background-color: #1d4ed8;
+            color: #ffffff;
+            border: 0.75pt solid #94a3b8;
+            border-bottom: none;
+            font-weight: bold;
+            font-size: 8.5px;
+            padding: 5px 8px;
+            letter-spacing: 0.2px;
+        }
+        .recap-table td {
+            border: 0.75pt solid #94a3b8;
+            padding: 5px 8px;
+            font-size: 8.5px;
+            color: #000000;
+        }
+        .recap-label {
+            font-weight: bold;
+            background-color: #ffffff;
+            width: 72%;
+        }
+        .recap-val {
+            text-align: right;
+            font-weight: bold;
+            background-color: #ffffff;
+            width: 28%;
+            white-space: nowrap;
+        }
+        .recap-grand td {
+            background-color: #1d4ed8;
+            color: #ffffff;
+            font-size: 9.2px;
+            border: 0.75pt solid #94a3b8;
         }
         .sign-table {
-            margin-top: 14px;
+            margin-top: 16px;
             page-break-inside: avoid;
         }
-        .sign-table td {
-            width: 50%;
+        .sign-table th {
+            background-color: #1d4ed8;
+            color: #ffffff;
             border: 0.75pt solid #94a3b8;
-            padding: 8px 10px;
+            padding: 5px;
+            font-size: 8px;
             text-align: center;
+        }
+        .sign-table td {
             background-color: #ffffff;
-            vertical-align: top;
+            border: 0.75pt solid #94a3b8;
+            padding: 8px 6px;
+            text-align: center;
+            vertical-align: middle;
         }
-        .sign-space {
-            height: 46px;
+        .text-right { text-align: right !important; white-space: nowrap; }
+        .text-center { text-align: center !important; }
+        .muted { color: #475569; font-style: italic; }
+        .dir-note { color: #1d4ed8; font-weight: bold; font-size: 7.2px; margin-top: 2px; }
+        .status-badge {
+            display: inline-block;
+            padding: 3.5px 9px;
+            font-size: 7.4px;
+            font-weight: bold;
+            background-color: #ffffff;
+            color: #1d4ed8;
+            border: none;
+            border-radius: 2px;
         }
-        .footer-meta {
-            margin-top: 8px;
-            font-size: 7.5pt;
-            color: #334155;
-            text-align: right;
+        .footer {
+            position: fixed;
+            bottom: -1.1cm;
+            left: 0;
+            right: 0;
+            border-top: 0.75pt solid #94a3b8;
+            padding-top: 4px;
+            font-size: 7.4px;
+            color: #475569;
+        }
+        .page-num:after {
+            content: "Halaman " counter(page);
         }
     </style>
 </head>
 <body>
-@php
-    $rp = function ($n) {
-        $val = (float) ($n ?? 0);
-        $prefix = $val < 0 ? '-Rp ' : 'Rp ';
-        return $prefix . number_format(abs($val), 0, ',', '.');
-    };
-    $statusLabel = function ($s) {
-        return match ($s) {
-            'approved' => 'Disetujui',
-            'partial' => 'Sebagian',
-            default => 'Belum',
+    @php
+        $m = $metrics ?? $direksi->computeMetrics();
+        $sec = $m['sections'];
+        $fmtRp = function ($n) {
+            $rounded = round((float) $n, 2);
+            $abs = abs($rounded);
+            $decimals = ($abs - floor($abs)) > 0.0001 ? 2 : 0;
+            return ($rounded < 0 ? '-Rp ' : 'Rp ') . number_format($abs, $decimals, ',', '.');
         };
-    };
-    $fmtDate = function ($d) {
-        if (empty($d)) return '-';
-        try {
-            return \Carbon\Carbon::parse($d)->format('d/m/Y');
-        } catch (\Throwable $e) {
-            return $d;
-        }
-    };
-    $saldoAfterApproved = (float) $requestData['current_balance'] - (float) $requestData['total_approved'];
-    $saldoAfterReq = (float) $requestData['remaining_balance'];
-@endphp
+        $fmtDate = fn ($d) => $d ? \Carbon\Carbon::parse($d)->locale('id')->translatedFormat('d M Y') : '-';
+        $getState = fn ($secKey, $row) => \App\Models\DireksiRequest::itemApprovalState($secKey, $row, (string) $direksi->status);
+        $getApproved = fn ($secKey, $row) => \App\Models\DireksiRequest::itemApprovedAmount($secKey, $row, (string) $direksi->status);
+        $badgeClass = fn ($st) => $st === 'full' ? 'acc-on' : ($st === 'partial' ? 'acc-partial' : 'acc-off');
+        $badgeText = fn ($st) => $st === 'full' ? 'APPROVE' : ($st === 'partial' ? 'SEBAGIAN' : 'BELUM');
+        $partialItems = (int) ($m['partial_items'] ?? 0);
+        $statusMap = [
+            'approved' => 'APPROVE SEMUA',
+            'partial' => 'APPROVE SEBAGIAN (' . $m['approved_items'] . '/' . $m['total_items'] . ')',
+            'pending' => 'BELUM APPROVE',
+        ];
+        $statusLabel = $statusMap[$m['derived_status']] ?? 'BELUM APPROVE';
+        $resolvedLogo = !empty($logoSrc) ? $logoSrc : '';
+        $tradingCash = is_array($direksi->trading_cash_items) ? $direksi->trading_cash_items : [];
+        $supplierDebts = is_array($direksi->supplier_debt_items) ? $direksi->supplier_debt_items : [];
+        $expeditionDebts = is_array($direksi->expedition_debt_items) ? $direksi->expedition_debt_items : [];
+        $operationalGroups = is_array($direksi->operational_groups) ? $direksi->operational_groups : [];
+        $cnItems = is_array($direksi->cn_items) ? $direksi->cn_items : [];
+        $pabrikanItems = is_array($direksi->pabrikan_items) ? $direksi->pabrikan_items : [];
+    @endphp
 
-    {{-- HEADER KORPORAT: LATAR & LOGO PUTIH SOLID, BAR JUDUL BIRU SOLID #1d4ed8 --}}
-    <table class="header-wrap">
-        <tr class="header-top">
-            <td class="logo-cell">
-                @if(!empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" alt="{{ $requestData['company_name'] }}">
-                @else
-                    <strong>{{ $requestData['company_name'] }}</strong>
-                @endif
-            </td>
-            <td>
-                <div class="company-name">{{ $requestData['company_name'] }}</div>
-                @if(!empty($companyAddress))
-                    <div class="company-address">{{ $companyAddress }}</div>
-                @endif
-            </td>
-        </tr>
+    <div class="footer">
+        <table>
+            <tr>
+                <td>{{ $direksi->company_name }} | {{ $direksi->reference_number }}</td>
+                <td class="text-right"><span class="page-num"></span></td>
+            </tr>
+        </table>
+    </div>
+
+    <table class="header-table">
         <tr>
-            <td colspan="2" class="title-bar">
-                PENGAJUAN ANGGARAN KEPADA DIREKSI
+            @if(!empty($resolvedLogo))
+                <td class="header-logo-cell">
+                    <img src="{{ $resolvedLogo }}" class="header-logo-img" alt="Logo {{ $direksi->company_name }}" />
+                </td>
+                <td class="header-title-cell" style="width: 60%; border-left: none;">
+                    <p class="doc-title">PENGAJUAN KEBUTUHAN ANGGARAN | {{ strtoupper($direksi->company_name) }}</p>
+                    <p class="doc-subtitle">TRADING CASH / HUTANG PENYEDIA / EKSPEDISI / OPERASIONAL / PENGAJUAN CN / PABRIKAN</p>
+                </td>
+            @else
+                <td class="header-title-cell" style="width: 81%;">
+                    <p class="doc-title">PENGAJUAN KEBUTUHAN ANGGARAN | {{ strtoupper($direksi->company_name) }}</p>
+                    <p class="doc-subtitle">TRADING CASH / HUTANG PENYEDIA / EKSPEDISI / OPERASIONAL / PENGAJUAN CN / PABRIKAN</p>
+                </td>
+            @endif
+            <td class="header-status-cell">
+                <span class="status-badge">{{ $statusLabel }}</span>
             </td>
         </tr>
     </table>
 
-    {{-- INFORMASI DOKUMEN --}}
     <table class="meta-table">
         <tr>
-            <td class="meta-label">Perusahaan / PT</td>
-            <td class="meta-val"><strong>{{ $requestData['company_name'] }}</strong></td>
-            <td class="meta-label">Tanggal Anggaran</td>
-            <td class="meta-val">{{ $fmtDate($requestData['request_date']) }}</td>
+            <td class="meta-label">NO. PENGAJUAN</td>
+            <td class="meta-val">{{ $direksi->reference_number }}</td>
+            <td class="meta-label">TANGGAL ANGGARAN</td>
+            <td class="meta-val">{{ $fmtDate($direksi->budget_date) }}</td>
         </tr>
         <tr>
-            <td class="meta-label">Pengaju</td>
-            <td class="meta-val">{{ $requestData['creator_name'] }}</td>
-            <td class="meta-label">Status Persetujuan</td>
-            <td class="meta-val"><span class="status-mono">{{ $statusLabel($requestData['status']) }}</span></td>
+            <td class="meta-label">DIAJUKAN OLEH</td>
+            <td class="meta-val">{{ $direksi->requester->name ?? '-' }}{{ $direksi->division?->name ? ' (' . $direksi->division->name . ')' : '' }}</td>
+            <td class="meta-label">ITEM APPROVE</td>
+            <td class="meta-val">{{ $m['approved_items'] }} dari {{ $m['total_items'] }} item{{ $partialItems > 0 ? ' (' . $partialItems . ' sebagian)' : '' }}</td>
         </tr>
-        <tr>
-            <td class="meta-label">Saldo Saat Ini</td>
-            <td class="meta-val"><strong>{{ $rp($requestData['current_balance']) }}</strong></td>
-            <td class="meta-label">Total Disetujui</td>
-            <td class="meta-val"><strong>{{ $rp($requestData['total_approved']) }}</strong></td>
-        </tr>
+        @if(!empty($direksi->notes))
+            <tr>
+                <td class="meta-label">CATATAN PENGAJU</td>
+                <td colspan="3" style="background-color: #ffffff; color: #000000;">{!! nl2br(e($direksi->notes)) !!}</td>
+            </tr>
+        @endif
+        @if(!empty($direksi->approval_notes))
+            <tr>
+                <td class="meta-label">KETERANGAN DIREKSI</td>
+                <td colspan="3" style="background-color: #ffffff; color: #000000;">{!! nl2br(e($direksi->approval_notes)) !!}</td>
+            </tr>
+        @endif
     </table>
 
-    {{-- SEKSI 01: TRADING CASH --}}
-    @if(count($sections['01']) > 0)
-    <div class="section-block">
-        <div class="section-title">01 Trading Cash</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 4%;">No</th>
-                    <th style="width: 9%;">Tgl</th>
-                    <th style="width: 16%;">Nama Outlet</th>
-                    <th style="width: 17%;">Nama Produk</th>
-                    <th class="center" style="width: 7%;">Qty</th>
-                    <th style="width: 13%;">Penyedia</th>
-                    <th class="num" style="width: 12%;">Pengajuan</th>
-                    <th class="num" style="width: 11%;">Disetujui</th>
-                    <th style="width: 11%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($sections['01'] as $i => $row)
+    {{-- 01 TRADING CASH --}}
+    <div class="section-bar">01 &nbsp; RENCANA PENGELUARAN PEMBAYARAN TRADING CASH ({{ $sec['trading_cash']['approved'] }}/{{ $sec['trading_cash']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 4%;">NO.</th>
+                <th style="width: 10%;">TGL PENGAJUAN</th>
+                <th style="width: 17.5%;">NAMA OUTLET</th>
+                <th style="width: 23.5%;">NAMA PRODUK</th>
+                <th style="width: 6%;">QTY</th>
+                <th style="width: 7%;">SATUAN</th>
+                <th style="width: 12%;">PENYEDIA</th>
+                <th style="width: 12%;">TOTAL (Rp)</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($tradingCash as $row)
                 @php
-                    $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
+                    $st = $getState('trading_cash', $row);
+                    $appAmt = $getApproved('trading_cash', $row);
                 @endphp
-                <tr>
-                    <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $fmtDate($row['item_date']) }}</td>
-                    <td>{{ $row['outlet_name'] ?: '-' }}</td>
-                    <td>{{ $row['product_name'] ?: '-' }}</td>
-                    <td class="center">{{ $row['qty'] !== null ? rtrim(rtrim(number_format($row['qty'], 2, ',', '.'), '0'), ',') : '-' }} {{ $row['unit'] }}</td>
-                    <td>{{ $row['provider_name'] ?: '-' }}</td>
-                    <td class="num">
-                        @if($isDiff)
-                            <span class="strike">{{ $rp($row['requested_amount']) }}</span>
-                        @else
-                            {{ $rp($row['requested_amount']) }}
+                <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $fmtDate($row['tanggal_pengajuan'] ?? null) }}</td>
+                    <td>{{ ($row['nama_outlet'] ?? '') !== '' ? $row['nama_outlet'] : '-' }}</td>
+                    <td>
+                        {{ ($row['nama_produk'] ?? '') !== '' ? $row['nama_produk'] : '-' }}
+                        @if(!empty($row['keterangan_direksi']))
+                            <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
                         @endif
                     </td>
-                    <td class="num">
-                        @if($row['approval_status'] === 'pending')
-                            -
+                    <td class="text-center">{{ rtrim(rtrim(number_format((float) ($row['qty'] ?? 0), 2, ',', '.'), '0'), ',') }}</td>
+                    <td class="text-center">{{ ($row['satuan'] ?? '') !== '' ? $row['satuan'] : '-' }}</td>
+                    <td>{{ ($row['penyedia'] ?? '') !== '' ? $row['penyedia'] : '-' }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial')
+                            <span class="amt-partial">{{ $fmtRp($appAmt) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($row['total_pengajuan'] ?? 0) }}</span>
                         @else
-                            <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
+                            {{ $fmtRp($row['total_pengajuan'] ?? 0) }}
+                        @endif
+                    </td>
+                    <td class="text-center">
+                        <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="9" class="text-center muted">Tidak ada item pada seksi Trading Cash.</td>
+                </tr>
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="7" class="text-right">TOTAL DIAJUKAN TRADING CASH</td>
+                <td class="text-right">{{ $fmtRp($sec['trading_cash']['submitted_amount']) }}</td>
+                <td></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="7" class="text-right">TOTAL APPROVE TRADING CASH</td>
+                <td class="text-right">{{ $fmtRp($sec['trading_cash']['approved_amount']) }}</td>
+                <td class="text-center">{{ $sec['trading_cash']['approved'] }}/{{ $sec['trading_cash']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {{-- 02 HUTANG PENYEDIA --}}
+    <div class="section-bar">02 &nbsp; PEMBAYARAN HUTANG PENYEDIA ({{ $sec['supplier_debt']['approved'] }}/{{ $sec['supplier_debt']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 4%;">NO.</th>
+                <th style="width: 33%;">NAMA PENYEDIA</th>
+                <th style="width: 16%;">TOTAL HUTANG (Rp)</th>
+                <th style="width: 16%;">RENCANA REALISASI (Rp)</th>
+                <th style="width: 23%;">KETERANGAN</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($supplierDebts as $row)
+                @php
+                    $st = $getState('supplier_debt', $row);
+                    $appAmt = $getApproved('supplier_debt', $row);
+                @endphp
+                <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td>{{ ($row['nama_penyedia'] ?? '') !== '' ? $row['nama_penyedia'] : '-' }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">{{ $fmtRp($row['total_hutang'] ?? 0) }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial')
+                            <span class="amt-partial">{{ $fmtRp($appAmt) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($row['rencana_realisasi'] ?? 0) }}</span>
+                        @else
+                            {{ $fmtRp($row['rencana_realisasi'] ?? 0) }}
                         @endif
                     </td>
                     <td>
-                        <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                        @if(!empty($row['direksi_note']))
-                            <div class="item-note">{{ $row['direksi_note'] }}</div>
-                        @endif
-                    </td>
-                </tr>
-                @endforeach
-                <tr class="total-row">
-                    <td colspan="6">SUBTOTAL 01 TRADING CASH</td>
-                    <td class="num">{{ $rp($requestData['total_trading_cash']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['01']) }}</td>
-                    <td></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
-
-    {{-- SEKSI 02: PEMBAYARAN HUTANG PENYEDIA --}}
-    @if(count($sections['02']) > 0)
-    <div class="section-block">
-        <div class="section-title">02 Pembayaran Hutang Penyedia</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 4%;">No</th>
-                    <th style="width: 24%;">Nama Penyedia</th>
-                    <th class="num" style="width: 15%;">Total Hutang</th>
-                    <th class="num" style="width: 15%;">Rencana Realisasi</th>
-                    <th style="width: 16%;">Keterangan</th>
-                    <th class="num" style="width: 13%;">Disetujui</th>
-                    <th style="width: 13%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($sections['02'] as $i => $row)
-                @php
-                    $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
-                @endphp
-                <tr>
-                    <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $row['provider_name'] ?: '-' }}</td>
-                    <td class="num">{{ $rp($row['total_debt']) }}</td>
-                    <td class="num">
-                        @if($isDiff)
-                            <span class="strike">{{ $rp($row['requested_amount']) }}</span>
-                        @else
-                            {{ $rp($row['requested_amount']) }}
-                        @endif
-                    </td>
-                    <td>{{ $row['description'] ?: '-' }}</td>
-                    <td class="num">
-                        @if($row['approval_status'] === 'pending')
-                            -
-                        @else
-                            <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
-                        @endif
-                    </td>
-                    <td>
-                        <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                        @if(!empty($row['direksi_note']))
-                            <div class="item-note">{{ $row['direksi_note'] }}</div>
-                        @endif
-                    </td>
-                </tr>
-                @endforeach
-                <tr class="total-row">
-                    <td colspan="3">SUBTOTAL 02 PEMBAYARAN HUTANG PENYEDIA</td>
-                    <td class="num">{{ $rp($requestData['total_hutang_penyedia']) }}</td>
-                    <td></td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['02']) }}</td>
-                    <td></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
-
-    {{-- SEKSI 03: PEMBAYARAN HUTANG EKSPEDISI --}}
-    @if(count($sections['03']) > 0)
-    <div class="section-block">
-        <div class="section-title">03 Pembayaran Hutang Ekspedisi</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 5%;">No</th>
-                    <th style="width: 45%;">Nama Ekspedisi</th>
-                    <th class="num" style="width: 17%;">Total Hutang</th>
-                    <th class="num" style="width: 16%;">Disetujui</th>
-                    <th style="width: 17%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($sections['03'] as $i => $row)
-                @php
-                    $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
-                @endphp
-                <tr>
-                    <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $row['provider_name'] ?: '-' }}</td>
-                    <td class="num">
-                        @if($isDiff)
-                            <span class="strike">{{ $rp($row['requested_amount']) }}</span>
-                        @else
-                            {{ $rp($row['requested_amount']) }}
-                        @endif
-                    </td>
-                    <td class="num">
-                        @if($row['approval_status'] === 'pending')
-                            -
-                        @else
-                            <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
-                        @endif
-                    </td>
-                    <td>
-                        <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                        @if(!empty($row['direksi_note']))
-                            <div class="item-note">{{ $row['direksi_note'] }}</div>
-                        @endif
-                    </td>
-                </tr>
-                @endforeach
-                <tr class="total-row">
-                    <td colspan="2">SUBTOTAL 03 PEMBAYARAN HUTANG EKSPEDISI</td>
-                    <td class="num">{{ $rp($requestData['total_hutang_ekspedisi']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['03']) }}</td>
-                    <td></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
-
-    {{-- SEKSI 04: KEBUTUHAN OPERASIONAL --}}
-    @if(count($sections['04']) > 0)
-    <div class="section-block">
-        <div class="section-title">04 Kebutuhan Operasional</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 5%;">No</th>
-                    <th style="width: 45%;">Uraian Kebutuhan Operasional</th>
-                    <th class="num" style="width: 17%;">Nominal</th>
-                    <th class="num" style="width: 16%;">Disetujui</th>
-                    <th style="width: 17%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($operasionalByGroup as $groupName => $groupItems)
-                    <tr class="group-row">
-                        <td colspan="5">{{ $groupName }}</td>
-                    </tr>
-                    @foreach($groupItems as $idx => $row)
-                    @php
-                        $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
-                    @endphp
-                    <tr>
-                        <td class="center">{{ $idx + 1 }}</td>
-                        <td>{{ $row['description'] ?: '-' }}</td>
-                        <td class="num">
-                            @if($isDiff)
-                                <span class="strike">{{ $rp($row['requested_amount']) }}</span>
-                            @else
-                                {{ $rp($row['requested_amount']) }}
+                        @if(($row['keterangan'] ?? '') !== '' || !empty($row['keterangan_direksi']))
+                            @if(($row['keterangan'] ?? '') !== '')
+                                <div>{{ $row['keterangan'] }}</div>
                             @endif
-                        </td>
-                        <td class="num">
-                            @if($row['approval_status'] === 'pending')
-                                -
+                            @if(!empty($row['keterangan_direksi']))
+                                <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
+                            @endif
+                        @else
+                            -
+                        @endif
+                    </td>
+                    <td class="text-center">
+                        <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="6" class="text-center muted">Tidak ada item pada seksi Pembayaran Hutang Penyedia.</td>
+                </tr>
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="2" class="text-right">TOTAL DIAJUKAN</td>
+                <td class="text-right">{{ $fmtRp($sec['supplier_debt']['submitted_debt']) }}</td>
+                <td class="text-right">{{ $fmtRp($sec['supplier_debt']['submitted_amount']) }}</td>
+                <td colspan="2"></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="2" class="text-right">TOTAL APPROVE</td>
+                <td class="text-right">{{ $fmtRp($sec['supplier_debt']['approved_debt']) }}</td>
+                <td class="text-right">{{ $fmtRp($sec['supplier_debt']['approved_amount']) }}</td>
+                <td></td>
+                <td class="text-center">{{ $sec['supplier_debt']['approved'] }}/{{ $sec['supplier_debt']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {{-- 03 HUTANG EKSPEDISI --}}
+    <div class="section-bar">03 &nbsp; PEMBAYARAN HUTANG EKSPEDISI ({{ $sec['expedition_debt']['approved'] }}/{{ $sec['expedition_debt']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 4%;">NO.</th>
+                <th style="width: 66%;">NAMA EKSPEDISI</th>
+                <th style="width: 22%;">TOTAL HUTANG (Rp)</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($expeditionDebts as $row)
+                @php
+                    $st = $getState('expedition_debt', $row);
+                    $appAmt = $getApproved('expedition_debt', $row);
+                @endphp
+                <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td>
+                        {{ ($row['nama_ekspedisi'] ?? '') !== '' ? $row['nama_ekspedisi'] : '-' }}
+                        @if(!empty($row['keterangan_direksi']))
+                            <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
+                        @endif
+                    </td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial')
+                            <span class="amt-partial">{{ $fmtRp($appAmt) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($row['total_hutang'] ?? 0) }}</span>
+                        @else
+                            {{ $fmtRp($row['total_hutang'] ?? 0) }}
+                        @endif
+                    </td>
+                    <td class="text-center">
+                        <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="4" class="text-center muted">Tidak ada item pada seksi Pembayaran Hutang Ekspedisi.</td>
+                </tr>
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="2" class="text-right">TOTAL DIAJUKAN HUTANG EKSPEDISI</td>
+                <td class="text-right">{{ $fmtRp($sec['expedition_debt']['submitted_amount']) }}</td>
+                <td></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="2" class="text-right">TOTAL APPROVE HUTANG EKSPEDISI</td>
+                <td class="text-right">{{ $fmtRp($sec['expedition_debt']['approved_amount']) }}</td>
+                <td class="text-center">{{ $sec['expedition_debt']['approved'] }}/{{ $sec['expedition_debt']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {{-- 04 KEBUTUHAN OPERASIONAL --}}
+    <div class="section-bar">04 &nbsp; KEBUTUHAN OPERASIONAL ({{ $sec['operational']['approved'] }}/{{ $sec['operational']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 4%;">NO.</th>
+                <th style="width: 43%;">KETERANGAN</th>
+                <th style="width: 17%;">NOMINAL (Rp)</th>
+                <th style="width: 28%;">KETERANGAN TAMBAHAN</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($operationalGroups as $group)
+                <tr class="subcat-row">
+                    <td colspan="5">{{ strtoupper($group['title'] ?? 'OPERASIONAL') }}</td>
+                </tr>
+                @foreach(($group['items'] ?? []) as $row)
+                    @php
+                        $st = $getState('operational', $row);
+                        $appAmt = $getApproved('operational', $row);
+                    @endphp
+                    <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                        <td class="text-center">{{ $loop->iteration }}</td>
+                        <td>{{ ($row['keterangan'] ?? '') !== '' ? $row['keterangan'] : '-' }}</td>
+                        <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                            @if($st === 'partial')
+                                <span class="amt-partial">{{ $fmtRp($appAmt) }}</span>
+                                <span class="amt-strike">{{ $fmtRp($row['nominal'] ?? 0) }}</span>
                             @else
-                                <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
+                                {{ $fmtRp($row['nominal'] ?? 0) }}
                             @endif
                         </td>
                         <td>
-                            <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                            @if(!empty($row['direksi_note']))
-                                <div class="item-note">{{ $row['direksi_note'] }}</div>
+                            @if(($row['keterangan_tambahan'] ?? '') !== '' || !empty($row['keterangan_direksi']))
+                                @if(($row['keterangan_tambahan'] ?? '') !== '')
+                                    <div>{{ $row['keterangan_tambahan'] }}</div>
+                                @endif
+                                @if(!empty($row['keterangan_direksi']))
+                                    <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
+                                @endif
+                            @else
+                                -
                             @endif
                         </td>
+                        <td class="text-center">
+                            <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
+                        </td>
                     </tr>
-                    @endforeach
                 @endforeach
-                <tr class="total-row">
-                    <td colspan="2">SUBTOTAL 04 KEBUTUHAN OPERASIONAL</td>
-                    <td class="num">{{ $rp($requestData['total_operasional']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['04']) }}</td>
-                    <td></td>
+            @empty
+                <tr>
+                    <td colspan="5" class="text-center muted">Tidak ada item pada seksi Kebutuhan Operasional.</td>
                 </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="2" class="text-right">TOTAL DIAJUKAN OPERASIONAL</td>
+                <td class="text-right">{{ $fmtRp($sec['operational']['submitted_amount']) }}</td>
+                <td colspan="2"></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="2" class="text-right">TOTAL APPROVE OPERASIONAL</td>
+                <td class="text-right">{{ $fmtRp($sec['operational']['approved_amount']) }}</td>
+                <td></td>
+                <td class="text-center">{{ $sec['operational']['approved'] }}/{{ $sec['operational']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
 
-    {{-- SEKSI 05: PENGAJUAN CN --}}
-    @if(count($sections['05']) > 0)
-    <div class="section-block">
-        <div class="section-title">05 Pengajuan CN (Rencana Pengeluaran Pelatihan Pengembangan)</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 4%;">No</th>
-                    <th style="width: 19%;">Outlet / Tujuan CN</th>
-                    <th class="num" style="width: 12%;">Nilai INV</th>
-                    <th style="width: 9%;">Tgl Bayar</th>
-                    <th class="num" style="width: 12%;">Nilai CN</th>
-                    <th class="center" style="width: 7%;">Metode</th>
-                    <th style="width: 14%;">Keterangan</th>
-                    <th class="num" style="width: 11%;">Disetujui</th>
-                    <th style="width: 12%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($sections['05'] as $i => $row)
+    {{-- 05 PENGAJUAN CN (RENCANA PENGELUARAN PELATIHAN PENGEMBANGAN) --}}
+    <div class="section-bar">05 &nbsp; PENGAJUAN CN - RENCANA PENGELUARAN PELATIHAN PENGEMBANGAN ({{ $sec['cn']['approved'] }}/{{ $sec['cn']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 3.5%;">NO.</th>
+                <th style="width: 18.5%;">KETERANGAN</th>
+                <th style="width: 13%;">NILAI INV (Rp)</th>
+                <th style="width: 9.5%;">TGL BAYAR</th>
+                <th style="width: 13%;">NILAI CN (Rp)</th>
+                <th style="width: 7%;">TF/CASH</th>
+                <th style="width: 27.5%;">KETERANGAN DETAIL</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($cnItems as $row)
                 @php
-                    $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
+                    $st = $getState('cn', $row);
+                    $appAmt = $getApproved('cn', $row);
                 @endphp
-                <tr>
-                    <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $row['outlet_name'] ?: '-' }}</td>
-                    <td class="num">{{ $rp($row['invoice_value']) }}</td>
-                    <td>{{ $fmtDate($row['item_date']) }}</td>
-                    <td class="num">
-                        @if($isDiff)
-                            <span class="strike">{{ $rp($row['requested_amount']) }}</span>
+                <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td>{{ ($row['nama_tujuan'] ?? '') !== '' ? $row['nama_tujuan'] : '-' }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">{{ $fmtRp($row['nilai_inv'] ?? 0) }}</td>
+                    <td class="text-center">{{ $fmtDate($row['tanggal_bayar'] ?? null) }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial')
+                            <span class="amt-partial">{{ $fmtRp($appAmt) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($row['nilai_cn'] ?? 0) }}</span>
                         @else
-                            {{ $rp($row['requested_amount']) }}
+                            {{ $fmtRp($row['nilai_cn'] ?? 0) }}
                         @endif
                     </td>
-                    <td class="center">{{ $row['payment_method'] ?: 'TF' }}</td>
-                    <td>{{ $row['description'] ?: '-' }}</td>
-                    <td class="num">
-                        @if($row['approval_status'] === 'pending')
-                            -
+                    <td class="text-center">{{ ($row['metode_bayar'] ?? 'TF') === 'CASH' ? 'CASH' : 'TF' }}</td>
+                    <td>
+                        @if(($row['keterangan'] ?? '') !== '' || !empty($row['keterangan_direksi']))
+                            @if(($row['keterangan'] ?? '') !== '')
+                                <div>{{ $row['keterangan'] }}</div>
+                            @endif
+                            @if(!empty($row['keterangan_direksi']))
+                                <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
+                            @endif
                         @else
-                            <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
+                            -
+                        @endif
+                    </td>
+                    <td class="text-center">
+                        <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="8" class="text-center muted">Tidak ada item pada seksi Pengajuan CN.</td>
+                </tr>
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="2" class="text-right">TOTAL DIAJUKAN</td>
+                <td class="text-right">{{ $fmtRp($sec['cn']['submitted_invoice']) }}</td>
+                <td></td>
+                <td class="text-right">{{ $fmtRp($sec['cn']['submitted_amount']) }}</td>
+                <td colspan="3"></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="2" class="text-right">GRAND TOTAL APPROVE CN</td>
+                <td class="text-right">{{ $fmtRp($sec['cn']['approved_invoice']) }}</td>
+                <td></td>
+                <td class="text-right">{{ $fmtRp($sec['cn']['approved_amount']) }}</td>
+                <td colspan="2"></td>
+                <td class="text-center">{{ $sec['cn']['approved'] }}/{{ $sec['cn']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    {{-- 06 RENCANA PENGELUARAN PEMBAYARAN PABRIKAN --}}
+    <div class="section-bar">06 &nbsp; RENCANA PENGELUARAN PEMBAYARAN PABRIKAN ({{ $sec['pabrikan']['approved'] }}/{{ $sec['pabrikan']['total'] }} APPROVE)</div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th style="width: 4%;">NO.</th>
+                <th style="width: 30%;">PENYEDIA</th>
+                <th style="width: 16.5%;">DP (Rp)</th>
+                <th style="width: 16.5%;">PELUNASAN (Rp)</th>
+                <th style="width: 25%;">KETERANGAN</th>
+                <th style="width: 8%;">APPROVE</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($pabrikanItems as $row)
+                @php
+                    $st = $getState('pabrikan', $row);
+                    $appAmt = $getApproved('pabrikan', $row);
+                    $dpVal = max(0.0, round((float) ($row['dp'] ?? 0), 2));
+                    $pelVal = max(0.0, round((float) ($row['pelunasan'] ?? 0), 2));
+                    if ($pelVal <= 0.0001) {
+                        $appDp = $appAmt;
+                        $appPel = 0.0;
+                    } else {
+                        $appDp = min($dpVal, $appAmt);
+                        $appPel = round(max(0.0, $appAmt - $appDp), 2);
+                    }
+                @endphp
+                <tr class="{{ $st === 'none' ? 'row-off' : '' }}">
+                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td>{{ ($row['penyedia'] ?? '') !== '' ? $row['penyedia'] : '-' }}</td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial' && abs($appDp - $dpVal) > 0.009)
+                            <span class="amt-partial">{{ $fmtRp($appDp) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($dpVal) }}</span>
+                        @else
+                            {{ $fmtRp($dpVal) }}
+                        @endif
+                    </td>
+                    <td class="text-right {{ $st === 'none' ? 'amt-off' : '' }}">
+                        @if($st === 'partial' && abs($appPel - $pelVal) > 0.009)
+                            <span class="amt-partial">{{ $fmtRp($appPel) }}</span>
+                            <span class="amt-strike">{{ $fmtRp($pelVal) }}</span>
+                        @else
+                            {{ $fmtRp($pelVal) }}
                         @endif
                     </td>
                     <td>
-                        <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                        @if(!empty($row['direksi_note']))
-                            <div class="item-note">{{ $row['direksi_note'] }}</div>
-                        @endif
-                    </td>
-                </tr>
-                @endforeach
-                <tr class="total-row">
-                    <td colspan="4">SUBTOTAL 05 PENGAJUAN CN</td>
-                    <td class="num">{{ $rp($requestData['total_cn']) }}</td>
-                    <td colspan="2"></td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['05']) }}</td>
-                    <td></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
-
-    {{-- SEKSI 06: PENGELUARAN PABRIKAN --}}
-    @if(count($sections['06']) > 0)
-    <div class="section-block">
-        <div class="section-title">06 Pengeluaran Pabrikan</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th class="center" style="width: 4%;">No</th>
-                    <th style="width: 21%;">Penyedia</th>
-                    <th class="num" style="width: 12%;">DP</th>
-                    <th class="num" style="width: 12%;">Pelunasan</th>
-                    <th class="num" style="width: 13%;">Total</th>
-                    <th style="width: 14%;">Keterangan</th>
-                    <th class="num" style="width: 12%;">Disetujui</th>
-                    <th style="width: 12%;">Status &amp; Ket. Direksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($sections['06'] as $i => $row)
-                @php
-                    $isDiff = ($row['approval_status'] === 'partial') || ($row['approval_status'] === 'approved' && abs($row['approved_amount'] - $row['requested_amount']) > 0.001);
-                @endphp
-                <tr>
-                    <td class="center">{{ $i + 1 }}</td>
-                    <td>{{ $row['provider_name'] ?: '-' }}</td>
-                    <td class="num">{{ $rp($row['dp_amount']) }}</td>
-                    <td class="num">{{ $rp($row['settlement_amount']) }}</td>
-                    <td class="num">
-                        @if($isDiff)
-                            <span class="strike">{{ $rp($row['requested_amount']) }}</span>
+                        @if(($row['keterangan'] ?? '') !== '' || !empty($row['keterangan_direksi']))
+                            @if(($row['keterangan'] ?? '') !== '')
+                                <div>{{ $row['keterangan'] }}</div>
+                            @endif
+                            @if(!empty($row['keterangan_direksi']))
+                                <div class="dir-note">Ket. Direksi: {{ $row['keterangan_direksi'] }}</div>
+                            @endif
                         @else
-                            {{ $rp($row['requested_amount']) }}
-                        @endif
-                    </td>
-                    <td>{{ $row['description'] ?: '-' }}</td>
-                    <td class="num">
-                        @if($row['approval_status'] === 'pending')
                             -
-                        @else
-                            <span class="approved-val">{{ $rp($row['approved_amount']) }}</span>
                         @endif
                     </td>
-                    <td>
-                        <div class="status-mono">{{ $statusLabel($row['approval_status']) }}</div>
-                        @if(!empty($row['direksi_note']))
-                            <div class="item-note">{{ $row['direksi_note'] }}</div>
-                        @endif
+                    <td class="text-center">
+                        <span class="{{ $badgeClass($st) }}">{{ $badgeText($st) }}</span>
                     </td>
                 </tr>
-                @endforeach
-                <tr class="total-row">
-                    <td colspan="4">SUBTOTAL 06 PENGELUARAN PABRIKAN</td>
-                    <td class="num">{{ $rp($requestData['total_pabrikan']) }}</td>
-                    <td></td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['06']) }}</td>
-                    <td></td>
+            @empty
+                <tr>
+                    <td colspan="6" class="text-center muted">Kosong.</td>
                 </tr>
-            </tbody>
-        </table>
-    </div>
-    @endif
+            @endforelse
+            <tr class="subtotal-sub">
+                <td colspan="2" class="text-right">TOTAL DIAJUKAN</td>
+                <td class="text-right">{{ $fmtRp($sec['pabrikan']['submitted_dp']) }}</td>
+                <td class="text-right">{{ $fmtRp($sec['pabrikan']['submitted_pelunasan']) }}</td>
+                <td class="text-right">Total: {{ $fmtRp($sec['pabrikan']['submitted_amount']) }}</td>
+                <td></td>
+            </tr>
+            <tr class="subtotal-row">
+                <td colspan="2" class="text-right">TOTAL APPROVE PABRIKAN</td>
+                <td class="text-right">{{ $fmtRp($sec['pabrikan']['approved_dp']) }}</td>
+                <td class="text-right">{{ $fmtRp($sec['pabrikan']['approved_pelunasan']) }}</td>
+                <td class="text-right">Total: {{ $fmtRp($sec['pabrikan']['approved_amount']) }}</td>
+                <td class="text-center">{{ $sec['pabrikan']['approved'] }}/{{ $sec['pabrikan']['total'] }}</td>
+            </tr>
+        </tbody>
+    </table>
 
-    {{-- REKAPITULASI ANGGARAN --}}
-    <div class="rekap-table">
-        <div class="section-title">Rekapitulasi Kebutuhan Anggaran</div>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th style="width: 52%;">Seksi Anggaran</th>
-                    <th class="num" style="width: 24%;">Total Pengajuan</th>
-                    <th class="num" style="width: 24%;">Total Disetujui</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>01 Trading Cash</td>
-                    <td class="num">{{ $rp($requestData['total_trading_cash']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['01']) }}</td>
-                </tr>
-                <tr>
-                    <td>02 Pembayaran Hutang Penyedia</td>
-                    <td class="num">{{ $rp($requestData['total_hutang_penyedia']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['02']) }}</td>
-                </tr>
-                <tr>
-                    <td>03 Pembayaran Hutang Ekspedisi</td>
-                    <td class="num">{{ $rp($requestData['total_hutang_ekspedisi']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['03']) }}</td>
-                </tr>
-                <tr>
-                    <td>04 Kebutuhan Operasional</td>
-                    <td class="num">{{ $rp($requestData['total_operasional']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['04']) }}</td>
-                </tr>
-                <tr>
-                    <td>05 Pengajuan CN</td>
-                    <td class="num">{{ $rp($requestData['total_cn']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['05']) }}</td>
-                </tr>
-                <tr>
-                    <td>06 Pengeluaran Pabrikan</td>
-                    <td class="num">{{ $rp($requestData['total_pabrikan']) }}</td>
-                    <td class="num">{{ $rp($sectionApprovedTotals['06']) }}</td>
-                </tr>
-                <tr class="total-row">
-                    <td>GRAND TOTAL KEBUTUHAN ANGGARAN</td>
-                    <td class="num">{{ $rp($requestData['grand_total']) }}</td>
-                    <td class="num">{{ $rp($requestData['total_approved']) }}</td>
-                </tr>
-                <tr>
-                    <td><strong>Saldo Saat Ini</strong></td>
-                    <td class="num" colspan="2"><strong>{{ $rp($requestData['current_balance']) }}</strong></td>
-                </tr>
-                <tr>
-                    <td><strong>Update Saldo Setelah Pengajuan ({{ $saldoAfterReq >= 0 ? 'Cukup' : 'Defisit' }})</strong></td>
-                    <td class="num" colspan="2"><strong>{{ $rp($saldoAfterReq) }}</strong></td>
-                </tr>
-                <tr>
-                    <td><strong>Update Saldo Setelah Persetujuan Direksi ({{ $saldoAfterApproved >= 0 ? 'Cukup' : 'Defisit' }})</strong></td>
-                    <td class="num" colspan="2"><strong>{{ $rp($saldoAfterApproved) }}</strong></td>
-                </tr>
-            </tbody>
+    {{-- REKAPITULASI KEBUTUHAN DAN SALDO --}}
+    <div class="recap-box">
+        <div class="recap-header">REKAPITULASI KEBUTUHAN DAN SALDO</div>
+        <table class="recap-table">
+            <tr>
+                <td class="recap-label">SALDO SAAT INI</td>
+                <td class="recap-val">{{ $fmtRp($m['current_balance']) }}</td>
+            </tr>
+            <tr>
+                <td class="recap-label">TOTAL DIAJUKAN ({{ $m['total_items'] }} ITEM)</td>
+                <td class="recap-val">{{ $fmtRp($m['submitted_grand_total']) }}</td>
+            </tr>
+            <tr class="recap-grand">
+                <td class="recap-label">GRAND TOTAL APPROVE ({{ $m['approved_items'] }} / {{ $m['total_items'] }} ITEM)</td>
+                <td class="recap-val">{{ $fmtRp($m['approved_grand_total']) }}</td>
+            </tr>
+            <tr>
+                <td class="recap-label">UPDATE SALDO SETELAH PENGELUARAN (APPROVE)</td>
+                <td class="recap-val" style="color: #000000;">
+                    {{ $fmtRp($m['approved_remaining_balance']) }}{{ $m['approved_remaining_balance'] < 0 ? ' (DEFISIT)' : '' }}
+                </td>
+            </tr>
         </table>
     </div>
 
-    {{-- CATATAN PENGAJU & KETERANGAN DIREKSI LEVEL DOKUMEN --}}
-    @if(!empty($requestData['requester_notes']))
-    <div class="note-box">
-        <div class="note-box-title">Catatan Pengaju</div>
-        <div class="note-box-body">{{ $requestData['requester_notes'] }}</div>
-    </div>
-    @endif
-
-    @if(!empty($requestData['direksi_notes']))
-    <div class="note-box">
-        <div class="note-box-title">Keterangan Direksi</div>
-        <div class="note-box-body">{{ $requestData['direksi_notes'] }}</div>
-    </div>
-    @endif
-
-    {{-- TANDA TANGAN --}}
     <table class="sign-table">
         <tr>
-            <td>
-                <strong>Diajukan Oleh</strong>
-                <div class="sign-space"></div>
-                <div><strong>{{ $requestData['creator_name'] }}</strong></div>
+            <th style="width: 34%;">Diajukan Oleh</th>
+            <th style="width: 34%;">Disetujui Oleh (Direksi)</th>
+            <th style="width: 32%;">Verifikasi Dokumen</th>
+        </tr>
+        <tr>
+            <td style="height: 62px; vertical-align: bottom;">
+                <div style="font-weight: bold;">{{ $direksi->requester->name ?? '-' }}</div>
+                <div style="font-size: 7.5px; color: #475569;">{{ $direksi->division->name ?? '-' }}</div>
+            </td>
+            <td style="height: 62px; vertical-align: bottom;">
+                @if($m['approved_items'] > 0)
+                    <div style="font-size: 7.4px; font-weight: bold; color: #1d4ed8; margin-bottom: 12px;">
+                        {{ $m['derived_status'] === 'approved' ? 'APPROVE SEMUA' : 'APPROVE SEBAGIAN (' . $m['approved_items'] . '/' . $m['total_items'] . ')' }}
+                        {{ $direksi->approved_at ? $direksi->approved_at->format('d/m/Y H:i') : '' }}
+                    </div>
+                    <div style="font-weight: bold;">{{ $direksi->approver->name ?? 'Direksi' }}</div>
+                    <div style="font-size: 7.5px; color: #475569;">Direksi</div>
+                @else
+                    <div style="font-size: 7.5px; color: #475569;">Belum ada item di-approve</div>
+                @endif
             </td>
             <td>
-                <strong>Mengetahui / Direksi</strong>
-                <div class="sign-space"></div>
-                <div><strong>{{ $requestData['reviewer_name'] ?: 'Direksi' }}</strong></div>
+                <img src="data:image/svg+xml;base64,{!! $qrCode !!}" width="52" height="52" alt="QR" />
+                <div style="font-size: 7px; color: #475569; margin-top: 2px;">{{ $direksi->reference_number }}</div>
             </td>
         </tr>
     </table>
-
-    <div class="footer-meta">Dicetak pada {{ $printedAt }}</div>
 </body>
 </html>
