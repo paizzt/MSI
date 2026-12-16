@@ -306,6 +306,16 @@
         $operationalGroups = is_array($direksi->operational_groups) ? $direksi->operational_groups : [];
         $cnItems = is_array($direksi->cn_items) ? $direksi->cn_items : [];
         $pabrikanItems = is_array($direksi->pabrikan_items) ? $direksi->pabrikan_items : [];
+        $activeSubtitleParts = [];
+        if (!empty($tradingCash)) $activeSubtitleParts[] = 'TRADING CASH';
+        if (!empty($supplierDebts)) $activeSubtitleParts[] = 'HUTANG PENYEDIA';
+        if (!empty($expeditionDebts)) $activeSubtitleParts[] = 'EKSPEDISI';
+        if (($sec['operational']['total'] ?? 0) > 0) $activeSubtitleParts[] = 'OPERASIONAL';
+        if (!empty($cnItems)) $activeSubtitleParts[] = 'PENGAJUAN CN';
+        if (!empty($pabrikanItems)) $activeSubtitleParts[] = 'PABRIKAN';
+        $subtitleText = !empty($activeSubtitleParts)
+            ? implode(' / ', $activeSubtitleParts)
+            : 'TRADING CASH / HUTANG PENYEDIA / EKSPEDISI / OPERASIONAL / PENGAJUAN CN / PABRIKAN';
     @endphp
 
     <div class="footer">
@@ -325,12 +335,12 @@
                 </td>
                 <td class="header-title-cell" style="width: 60%; border-left: none;">
                     <p class="doc-title">PENGAJUAN KEBUTUHAN ANGGARAN | {{ strtoupper($direksi->company_name) }}</p>
-                    <p class="doc-subtitle">TRADING CASH / HUTANG PENYEDIA / EKSPEDISI / OPERASIONAL / PENGAJUAN CN / PABRIKAN</p>
+                    <p class="doc-subtitle">{{ $subtitleText }}</p>
                 </td>
             @else
                 <td class="header-title-cell" style="width: 81%;">
                     <p class="doc-title">PENGAJUAN KEBUTUHAN ANGGARAN | {{ strtoupper($direksi->company_name) }}</p>
-                    <p class="doc-subtitle">TRADING CASH / HUTANG PENYEDIA / EKSPEDISI / OPERASIONAL / PENGAJUAN CN / PABRIKAN</p>
+                    <p class="doc-subtitle">{{ $subtitleText }}</p>
                 </td>
             @endif
             <td class="header-status-cell">
@@ -367,6 +377,7 @@
     </table>
 
     {{-- 01 TRADING CASH --}}
+    @if(!empty($tradingCash))
     <div class="section-bar">01 &nbsp; RENCANA PENGELUARAN PEMBAYARAN TRADING CASH ({{ $sec['trading_cash']['approved'] }}/{{ $sec['trading_cash']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -430,8 +441,10 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- 02 HUTANG PENYEDIA --}}
+    @if(!empty($supplierDebts))
     <div class="section-bar">02 &nbsp; PEMBAYARAN HUTANG PENYEDIA ({{ $sec['supplier_debt']['approved'] }}/{{ $sec['supplier_debt']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -498,8 +511,10 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- 03 HUTANG EKSPEDISI --}}
+    @if(!empty($expeditionDebts))
     <div class="section-bar">03 &nbsp; PEMBAYARAN HUTANG EKSPEDISI ({{ $sec['expedition_debt']['approved'] }}/{{ $sec['expedition_debt']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -553,8 +568,10 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- 04 KEBUTUHAN OPERASIONAL --}}
+    @if(($sec['operational']['total'] ?? 0) > 0)
     <div class="section-bar">04 &nbsp; KEBUTUHAN OPERASIONAL ({{ $sec['operational']['approved'] }}/{{ $sec['operational']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -622,8 +639,10 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- 05 PENGAJUAN CN (RENCANA PENGELUARAN PELATIHAN PENGEMBANGAN) --}}
+    @if(!empty($cnItems))
     <div class="section-bar">05 &nbsp; PENGAJUAN CN - RENCANA PENGELUARAN PELATIHAN PENGEMBANGAN ({{ $sec['cn']['approved'] }}/{{ $sec['cn']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -696,8 +715,10 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- 06 RENCANA PENGELUARAN PEMBAYARAN PABRIKAN --}}
+    @if(!empty($pabrikanItems))
     <div class="section-bar">06 &nbsp; RENCANA PENGELUARAN PEMBAYARAN PABRIKAN ({{ $sec['pabrikan']['approved'] }}/{{ $sec['pabrikan']['total'] }} APPROVE)</div>
     <table class="data-table">
         <thead>
@@ -781,6 +802,7 @@
             </tr>
         </tbody>
     </table>
+    @endif
 
     {{-- REKAPITULASI KEBUTUHAN DAN SALDO --}}
     <div class="recap-box">

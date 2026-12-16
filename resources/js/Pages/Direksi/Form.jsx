@@ -153,6 +153,39 @@ const isBlankCnRow = (row) =>
     !String(row?.nilai_cn || '').trim() &&
     !String(row?.keterangan || '').trim();
 
+const isBlankPabrikanRow = (row) =>
+    !String(row?.penyedia || '').trim() &&
+    !String(row?.dp || '').trim() &&
+    !String(row?.pelunasan || '').trim() &&
+    !String(row?.keterangan || '').trim();
+
+const ALL_SECTION_CODES = ['01', '02', '03', '04', '05', '06'];
+
+const FIELD_TO_SECTION_CODE = {
+    trading_cash_items: '01',
+    supplier_debt_items: '02',
+    expedition_debt_items: '03',
+    operational_groups: '04',
+    cn_items: '05',
+    pabrikan_items: '06',
+};
+
+const DRAFT_SECTION_TO_CODE = {
+    trading_cash: '01',
+    supplier_debt: '02',
+    expedition_debt: '03',
+    cn: '05',
+};
+
+const isBlankRowForField = (field, row) => {
+    if (field === 'trading_cash_items') return isBlankTradingCashRow(row);
+    if (field === 'supplier_debt_items') return isBlankSupplierDebtRow(row);
+    if (field === 'expedition_debt_items') return isBlankExpeditionDebtRow(row);
+    if (field === 'cn_items') return isBlankCnRow(row);
+    if (field === 'pabrikan_items') return isBlankPabrikanRow(row);
+    return false;
+};
+
 function draftToFormRow(draft, hutangComparisons, fallbackDate) {
     const p = draft?.payload || {};
     const draftId = Number(draft.id);
@@ -217,6 +250,20 @@ export default function Form({
     const [draftFilter, setDraftFilter] = useState('all');
     const [showDraftPicker, setShowDraftPicker] = useState(draftItems.length > 0);
 
+    const initialActiveSections = useMemo(() => {
+        if (!isEdit) return ALL_SECTION_CODES;
+        const present = [];
+        if (Array.isArray(direksiRequest?.trading_cash_items) && direksiRequest.trading_cash_items.length > 0) present.push('01');
+        if (Array.isArray(direksiRequest?.supplier_debt_items) && direksiRequest.supplier_debt_items.length > 0) present.push('02');
+        if (Array.isArray(direksiRequest?.expedition_debt_items) && direksiRequest.expedition_debt_items.length > 0) present.push('03');
+        if (Array.isArray(direksiRequest?.operational_groups) && direksiRequest.operational_groups.length > 0) present.push('04');
+        if (Array.isArray(direksiRequest?.cn_items) && direksiRequest.cn_items.length > 0) present.push('05');
+        if (Array.isArray(direksiRequest?.pabrikan_items) && direksiRequest.pabrikan_items.length > 0) present.push('06');
+        return present.length > 0 ? present : ALL_SECTION_CODES;
+    }, [isEdit, direksiRequest]);
+
+    const [activeSections, setActiveSections] = useState(initialActiveSections);
+
     const buildInitialOperationalGroups = () => {
         const saved = Array.isArray(direksiRequest?.operational_groups)
             ? direksiRequest.operational_groups
@@ -233,6 +280,9 @@ export default function Form({
                           }))
                         : [createOperationalRow()],
             }));
+        }
+        if (isEdit && !initialActiveSections.includes('04')) {
+            return [];
         }
         return (defaultOperationalGroups || DEFAULT_OPERATIONAL_GROUPS).map((title) =>
             createOperationalGroup(title, true)
@@ -258,7 +308,9 @@ export default function Form({
                       penyedia: r.penyedia || '',
                       total_pengajuan: r.total_pengajuan ? String(Math.round(Number(r.total_pengajuan))) : '',
                   }))
-                : [createTradingCashRow(defaultBudgetDate || dayjs().format('YYYY-MM-DD'))],
+                : initialActiveSections.includes('01')
+                  ? [createTradingCashRow(defaultBudgetDate || dayjs().format('YYYY-MM-DD'))]
+                  : [],
         supplier_debt_items:
             Array.isArray(direksiRequest?.supplier_debt_items) && direksiRequest.supplier_debt_items.length > 0
                 ? direksiRequest.supplier_debt_items.map((r) => {
@@ -271,7 +323,9 @@ export default function Form({
                           keterangan: r.keterangan || '',
                       };
                   })
-                : [createSupplierDebtRow()],
+                : initialActiveSections.includes('02')
+                  ? [createSupplierDebtRow()]
+                  : [],
         expedition_debt_items:
             Array.isArray(direksiRequest?.expedition_debt_items) && direksiRequest.expedition_debt_items.length > 0
                 ? direksiRequest.expedition_debt_items.map((r) => ({
@@ -279,7 +333,9 @@ export default function Form({
                       nama_ekspedisi: r.nama_ekspedisi || '',
                       total_hutang: r.total_hutang ? String(Math.round(Number(r.total_hutang))) : '',
                   }))
-                : [createExpeditionDebtRow()],
+                : initialActiveSections.includes('03')
+                  ? [createExpeditionDebtRow()]
+                  : [],
         operational_groups: buildInitialOperationalGroups(),
         cn_items:
             Array.isArray(direksiRequest?.cn_items) && direksiRequest.cn_items.length > 0
@@ -292,7 +348,9 @@ export default function Form({
                       metode_bayar: r.metode_bayar === 'CASH' ? 'CASH' : 'TF',
                       keterangan: r.keterangan || '',
                   }))
-                : [createCnRow()],
+                : initialActiveSections.includes('05')
+                  ? [createCnRow()]
+                  : [],
         pabrikan_items:
             Array.isArray(direksiRequest?.pabrikan_items) && direksiRequest.pabrikan_items.length > 0
                 ? direksiRequest.pabrikan_items.map((r) => ({
@@ -301,7 +359,9 @@ export default function Form({
                       pelunasan: toInitialDecimalField(r.pelunasan),
                       keterangan: r.keterangan || '',
                   }))
-                : [createPabrikanRow()],
+                : initialActiveSections.includes('06')
+                  ? [createPabrikanRow()]
+                  : [],
     });
 
     const resolvedSupplierDebtItems = useMemo(
@@ -401,6 +461,17 @@ export default function Form({
     const applyDraftSelectionBatch = (targetItems, shouldSelect) => {
         if (!Array.isArray(targetItems) || targetItems.length === 0) return;
 
+        if (shouldSelect) {
+            const codesToEnsure = targetItems
+                .map((d) => DRAFT_SECTION_TO_CODE[d.section])
+                .filter(Boolean);
+            if (codesToEnsure.length > 0) {
+                setActiveSections((prev) =>
+                    ALL_SECTION_CODES.filter((code) => prev.includes(code) || codesToEnsure.includes(code))
+                );
+            }
+        }
+
         setData((prev) => {
             let nextTc = [...(prev.trading_cash_items || [])];
             let nextSd = [...(prev.supplier_debt_items || [])];
@@ -449,16 +520,16 @@ export default function Form({
                 }
             } else if (removeIds.size > 0) {
                 nextTc = nextTc.filter((r) => !removeIds.has(Number(r?.draft_item_id || 0)));
-                if (nextTc.length === 0) nextTc = [createTradingCashRow(prev.budget_date)];
+                if (nextTc.length === 0 && activeSections.includes('01')) nextTc = [createTradingCashRow(prev.budget_date)];
 
                 nextSd = nextSd.filter((r) => !removeIds.has(Number(r?.draft_item_id || 0)));
-                if (nextSd.length === 0) nextSd = [createSupplierDebtRow()];
+                if (nextSd.length === 0 && activeSections.includes('02')) nextSd = [createSupplierDebtRow()];
 
                 nextEd = nextEd.filter((r) => !removeIds.has(Number(r?.draft_item_id || 0)));
-                if (nextEd.length === 0) nextEd = [createExpeditionDebtRow()];
+                if (nextEd.length === 0 && activeSections.includes('03')) nextEd = [createExpeditionDebtRow()];
 
                 nextCn = nextCn.filter((r) => !removeIds.has(Number(r?.draft_item_id || 0)));
-                if (nextCn.length === 0) nextCn = [createCnRow()];
+                if (nextCn.length === 0 && activeSections.includes('05')) nextCn = [createCnRow()];
             }
 
             return {
@@ -508,8 +579,64 @@ export default function Form({
         setData(field, [...data[field], factory()]);
     };
 
+    const hideSection = (code) => {
+        if (activeSections.length <= 1) return;
+        setActiveSections((prev) => prev.filter((c) => c !== code));
+        setData((prev) => {
+            if (code === '01') return { ...prev, trading_cash_items: [] };
+            if (code === '02') return { ...prev, supplier_debt_items: [] };
+            if (code === '03') return { ...prev, expedition_debt_items: [] };
+            if (code === '04') return { ...prev, operational_groups: [] };
+            if (code === '05') return { ...prev, cn_items: [] };
+            if (code === '06') return { ...prev, pabrikan_items: [] };
+            return prev;
+        });
+    };
+
+    const restoreSection = (code) => {
+        setActiveSections((prev) =>
+            ALL_SECTION_CODES.filter((c) => prev.includes(c) || c === code)
+        );
+        setData((prev) => {
+            if (code === '01' && (prev.trading_cash_items || []).length === 0) {
+                return { ...prev, trading_cash_items: [createTradingCashRow(prev.budget_date || dayjs().format('YYYY-MM-DD'))] };
+            }
+            if (code === '02' && (prev.supplier_debt_items || []).length === 0) {
+                return { ...prev, supplier_debt_items: [createSupplierDebtRow()] };
+            }
+            if (code === '03' && (prev.expedition_debt_items || []).length === 0) {
+                return { ...prev, expedition_debt_items: [createExpeditionDebtRow()] };
+            }
+            if (code === '04' && (prev.operational_groups || []).length === 0) {
+                return {
+                    ...prev,
+                    operational_groups: (defaultOperationalGroups || DEFAULT_OPERATIONAL_GROUPS).map((title) =>
+                        createOperationalGroup(title, true)
+                    ),
+                };
+            }
+            if (code === '05' && (prev.cn_items || []).length === 0) {
+                return { ...prev, cn_items: [createCnRow()] };
+            }
+            if (code === '06' && (prev.pabrikan_items || []).length === 0) {
+                return { ...prev, pabrikan_items: [createPabrikanRow()] };
+            }
+            return prev;
+        });
+    };
+
     const removeArrayRow = (field, index, factory) => {
-        const filtered = data[field].filter((_, idx) => idx !== index);
+        const list = data[field] || [];
+        if (list.length === 1) {
+            const sectionCode = FIELD_TO_SECTION_CODE[field];
+            if (sectionCode && activeSections.length > 1 && isBlankRowForField(field, list[0])) {
+                hideSection(sectionCode);
+                return;
+            }
+            setData(field, [factory()]);
+            return;
+        }
+        const filtered = list.filter((_, idx) => idx !== index);
         setData(field, filtered.length > 0 ? filtered : [factory()]);
     };
 
@@ -551,10 +678,22 @@ export default function Form({
 
     const removeOpGroup = (gIdx) => {
         const remaining = data.operational_groups.filter((_, idx) => idx !== gIdx);
-        setData(
-            'operational_groups',
-            remaining.length > 0 ? remaining : [createOperationalGroup(DEFAULT_OPERATIONAL_GROUPS[0], true)]
-        );
+        if (remaining.length === 0) {
+            const group = data.operational_groups[0];
+            const isAllBlank = (group?.items || []).every(
+                (r) =>
+                    !String(r?.keterangan || '').trim() &&
+                    !String(r?.keterangan_tambahan || '').trim() &&
+                    !String(r?.nominal || '').trim()
+            );
+            if (isAllBlank && activeSections.length > 1) {
+                hideSection('04');
+                return;
+            }
+            setData('operational_groups', [createOperationalGroup(DEFAULT_OPERATIONAL_GROUPS[0], true)]);
+            return;
+        }
+        setData('operational_groups', remaining);
     };
 
     const handleSubmit = (e) => {
@@ -577,6 +716,9 @@ export default function Form({
         { href: '#seksi-05', code: '05', label: 'Pengajuan CN', total: totals.totalCn },
         { href: '#seksi-06', code: '06', label: 'Pabrikan', total: totals.totalPabrikan },
     ];
+
+    const visibleQuickNavItems = quickNavItems.filter((sec) => activeSections.includes(sec.code));
+    const hiddenQuickNavItems = quickNavItems.filter((sec) => !activeSections.includes(sec.code));
 
     return (
         <AuthenticatedLayout
@@ -893,7 +1035,7 @@ export default function Form({
 
                 {/* Section Quick Jump Summary */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-                    {quickNavItems.map((sec) => (
+                    {visibleQuickNavItems.map((sec) => (
                         <a
                             key={sec.code}
                             href={sec.href}
@@ -909,7 +1051,27 @@ export default function Form({
                     ))}
                 </div>
 
+                {hiddenQuickNavItems.length > 0 && (
+                    <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-600">
+                            Tambah kembali seksi:
+                        </span>
+                        {hiddenQuickNavItems.map((sec) => (
+                            <button
+                                key={sec.code}
+                                type="button"
+                                onClick={() => restoreSection(sec.code)}
+                                className="min-h-[40px] sm:min-h-[36px] px-3 py-1.5 bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>{sec.code} {sec.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {/* SEKSI 01: TRADING CASH */}
+                {activeSections.includes('01') && (
                 <section id="seksi-01" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -920,9 +1082,22 @@ export default function Form({
                                 Rencana Pengeluaran Pembayaran Trading Cash
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(totals.totalTradingCash)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(totals.totalTradingCash)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('01')}
+                                    aria-label="Hapus seksi 01 Trading Cash"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -1184,8 +1359,10 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* SEKSI 02: PEMBAYARAN HUTANG PENYEDIA */}
+                {activeSections.includes('02') && (
                 <section id="seksi-02" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -1196,9 +1373,22 @@ export default function Form({
                                 Pembayaran Hutang Penyedia
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            Realisasi: {formatRupiah(totals.totalSupplierRealization)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                Realisasi: {formatRupiah(totals.totalSupplierRealization)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('02')}
+                                    aria-label="Hapus seksi 02 Hutang Penyedia"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -1400,8 +1590,10 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* SEKSI 03: PEMBAYARAN HUTANG EKSPEDISI */}
+                {activeSections.includes('03') && (
                 <section id="seksi-03" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -1412,9 +1604,22 @@ export default function Form({
                                 Pembayaran Hutang Ekspedisi
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(totals.totalExpeditionDebt)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(totals.totalExpeditionDebt)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('03')}
+                                    aria-label="Hapus seksi 03 Hutang Ekspedisi"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -1526,8 +1731,10 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* SEKSI 04: KEBUTUHAN OPERASIONAL (DYNAMIC SUB-CATEGORIES) */}
+                {activeSections.includes('04') && (
                 <section id="seksi-04" className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 sm:px-6 py-3.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -1538,9 +1745,22 @@ export default function Form({
                                 Kebutuhan Operasional
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(totals.totalOperational)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(totals.totalOperational)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('04')}
+                                    aria-label="Hapus seksi 04 Kebutuhan Operasional"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-5">
@@ -1732,8 +1952,10 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* SEKSI 05: PENGAJUAN CN (RENCANA PENGELUARAN PELATIHAN PENGEMBANGAN) */}
+                {activeSections.includes('05') && (
                 <section
                     id="seksi-05"
                     className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20"
@@ -1747,9 +1969,22 @@ export default function Form({
                                 Pengajuan CN (Rencana Pengeluaran Pelatihan Pengembangan)
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(totals.totalCn)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(totals.totalCn)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('05')}
+                                    aria-label="Hapus seksi 05 Pengajuan CN"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -1999,8 +2234,10 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* SEKSI 06: RENCANA PENGELUARAN PEMBAYARAN PABRIKAN */}
+                {activeSections.includes('06') && (
                 <section
                     id="seksi-06"
                     className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-20"
@@ -2014,9 +2251,22 @@ export default function Form({
                                 Rencana Pengeluaran Pembayaran Pabrikan
                             </h2>
                         </div>
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                            {formatRupiah(totals.totalPabrikan)}
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                            <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                                {formatRupiah(totals.totalPabrikan)}
+                            </span>
+                            {activeSections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => hideSection('06')}
+                                    aria-label="Hapus seksi 06 Pabrikan"
+                                    className="min-h-[40px] sm:min-h-[36px] px-2.5 py-1 bg-white hover:bg-red-600 text-red-700 hover:text-white border border-slate-300 hover:border-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Hapus</span>
+                                </button>
+                            )}
+                        </div>
                     </div>
 
                     <div className="p-4 sm:p-5 space-y-4">
@@ -2215,6 +2465,7 @@ export default function Form({
                         </div>
                     </div>
                 </section>
+                )}
 
                 {/* REKAPITULASI KEBUTUHAN DAN SALDO */}
                 <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -2225,57 +2476,69 @@ export default function Form({
                     </div>
                     <div className="p-4 sm:p-6 divide-y divide-slate-200 text-sm">
                         <div className="pb-3 space-y-2 text-slate-700">
-                            <div className="flex items-center justify-between gap-4">
-                                <span>01. Total Trading Cash</span>
-                                <span className="font-semibold text-slate-900 tabular-nums">
-                                    {formatRupiah(totals.totalTradingCash)}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <span>
-                                    02. Rencana Realisasi Hutang Penyedia
-                                    <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
-                                        (Total hutang: {formatRupiah(totals.totalSupplierDebt)})
+                            {activeSections.includes('01') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>01. Total Trading Cash</span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                        {formatRupiah(totals.totalTradingCash)}
                                     </span>
-                                </span>
-                                <span className="font-semibold text-slate-900 tabular-nums shrink-0">
-                                    {formatRupiah(totals.totalSupplierRealization)}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <span>03. Total Hutang Ekspedisi</span>
-                                <span className="font-semibold text-slate-900 tabular-nums">
-                                    {formatRupiah(totals.totalExpeditionDebt)}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <span>04. Total Kebutuhan Operasional</span>
-                                <span className="font-semibold text-slate-900 tabular-nums">
-                                    {formatRupiah(totals.totalOperational)}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <span>
-                                    05. Total Pengajuan CN
-                                    <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
-                                        (Total Nilai Inv: {formatRupiah(totals.totalCnInvoice)})
+                                </div>
+                            )}
+                            {activeSections.includes('02') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>
+                                        02. Rencana Realisasi Hutang Penyedia
+                                        <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
+                                            (Total hutang: {formatRupiah(totals.totalSupplierDebt)})
+                                        </span>
                                     </span>
-                                </span>
-                                <span className="font-semibold text-slate-900 tabular-nums shrink-0">
-                                    {formatRupiah(totals.totalCn)}
-                                </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                                <span>
-                                    06. Total Pengeluaran Pabrikan
-                                    <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
-                                        (DP: {formatRupiah(totals.totalPabrikanDp)}, Pelunasan: {formatRupiah(totals.totalPabrikanPelunasan)})
+                                    <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                                        {formatRupiah(totals.totalSupplierRealization)}
                                     </span>
-                                </span>
-                                <span className="font-semibold text-slate-900 tabular-nums shrink-0">
-                                    {formatRupiah(totals.totalPabrikan)}
-                                </span>
-                            </div>
+                                </div>
+                            )}
+                            {activeSections.includes('03') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>03. Total Hutang Ekspedisi</span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                        {formatRupiah(totals.totalExpeditionDebt)}
+                                    </span>
+                                </div>
+                            )}
+                            {activeSections.includes('04') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>04. Total Kebutuhan Operasional</span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                        {formatRupiah(totals.totalOperational)}
+                                    </span>
+                                </div>
+                            )}
+                            {activeSections.includes('05') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>
+                                        05. Total Pengajuan CN
+                                        <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
+                                            (Total Nilai Inv: {formatRupiah(totals.totalCnInvoice)})
+                                        </span>
+                                    </span>
+                                    <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                                        {formatRupiah(totals.totalCn)}
+                                    </span>
+                                </div>
+                            )}
+                            {activeSections.includes('06') && (
+                                <div className="flex items-center justify-between gap-4">
+                                    <span>
+                                        06. Total Pengeluaran Pabrikan
+                                        <span className="text-xs text-slate-600 block sm:inline sm:ml-1.5">
+                                            (DP: {formatRupiah(totals.totalPabrikanDp)}, Pelunasan: {formatRupiah(totals.totalPabrikanPelunasan)})
+                                        </span>
+                                    </span>
+                                    <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                                        {formatRupiah(totals.totalPabrikan)}
+                                    </span>
+                                </div>
+                            )}
                         </div>
                         <div className="py-3 flex items-center justify-between gap-4">
                             <span className="font-semibold text-slate-700">Saldo Saat Ini</span>
