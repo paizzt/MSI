@@ -1,0 +1,1 @@
+import{r as o}from"./vendor-DpWqUbSq.js";function d(e,n){o.useEffect(()=>{if(!e)return;const r=t=>{t.key==="Escape"&&n()};return window.addEventListener("keydown",r),()=>window.removeEventListener("keydown",r)},[e,n])}export{d as u};

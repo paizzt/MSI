@@ -2,29 +2,111 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\LogisticReport;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
 use App\Exports\GenericExport;
-use Maatwebsite\Excel\Facades\Excel;
+use App\Models\Company;
+use App\Models\CompanyTarget;
+use App\Models\LogisticReport;
+use App\Models\Outlet;
+use App\Models\OutletMapping;
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
 
 class LogisticReportController extends Controller
 {
-    private function normalizeCompanyIds($raw): array
+    private const MONTHS_INDO = [
+        1 => 'Januari',
+        2 => 'Februari',
+        3 => 'Maret',
+        4 => 'April',
+        5 => 'Mei',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'Agustus',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Desember',
+    ];
+
+    private function normalizeList($raw): array
     {
         if ($raw === null || $raw === '') {
             return [];
         }
         $items = is_array($raw) ? $raw : explode(',', (string) $raw);
-        $ids = [];
+        $clean = [];
         foreach ($items as $item) {
             $trimmed = trim((string) $item);
             if ($trimmed !== '') {
-                $ids[] = $trimmed;
+                $clean[] = $trimmed;
             }
         }
-        return array_values(array_unique($ids));
+        return array_values(array_unique($clean));
+    }
+
+    private function applyFilters($query, Request $request, ?array $allowedCompanyIds, bool $includeMonth = true)
+    {
+        if ($includeMonth) {
+            $bulans = $this->normalizeList($request->input('bulan'));
+            if (!empty($bulans)) {
+                $query->where(function ($q) use ($bulans) {
+                    foreach ($bulans as $bulan) {
+                        if (is_numeric($bulan)) {
+                            $q->orWhereMonth('tanggal', (int) $bulan);
+                        }
+                    }
+                });
+            }
+        }
+
+        if ($request->filled('tahun')) {
+            $query->whereYear('tanggal', (int) $request->input('tahun'));
+        }
+
+        if ($allowedCompanyIds !== null) {
+            $query->whereIn('company_id', $allowedCompanyIds);
+        }
+
+        $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
+        if (!empty($selectedCompanyIds)) {
+            $query->whereIn('company_id', $selectedCompanyIds);
+        }
+
+        if ($request->filled('nama_sales')) {
+            $query->where('nama_sales', $request->input('nama_sales'));
+        }
+
+        if ($request->filled('jenis_barang')) {
+            $query->where('jenis_barang', $request->input('jenis_barang'));
+        }
+
+        if ($request->filled('outlet_id')) {
+            $query->where('outlet_id', $request->input('outlet_id'));
+        }
+
+        $search = trim((string) $request->input('search', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_produk', 'like', "%{$search}%")
+                    ->orWhere('brand', 'like', "%{$search}%")
+                    ->orWhere('nama_sales', 'like', "%{$search}%")
+                    ->orWhere('no_faktur', 'like', "%{$search}%")
+                    ->orWhere('id_paket', 'like', "%{$search}%")
+                    ->orWhere('jenis_pelanggan', 'like', "%{$search}%")
+                    ->orWhere('tanggal', 'like', "%{$search}%")
+                    ->orWhereHas('outlet', fn ($oq) => $oq->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('company', fn ($cq) => $cq->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        return $query;
     }
 
     private function attachGrandTotals($items)
@@ -49,85 +131,531 @@ class LogisticReportController extends Controller
         });
     }
 
+    private function formatRp(float $value): string
+    {
+        $rounded = round($value, 2);
+        $decimals = abs($rounded - round($rounded)) > 0.00001 ? 2 : 0;
+        return 'Rp ' . number_format($rounded, $decimals, ',', '.');
+    }
+
+    private function resolveSalesLabel($row, string $ptName): string
+    {
+        $sales = strtoupper(trim((string) ($row->nama_sales ?? '')));
+        if ($sales !== '') {
+            return $sales;
+        }
+        if (stripos($ptName, 'MSI') !== false || stripos($ptName, 'MEDICAL SOLUTION') !== false) {
+            return 'KANTOR MSI';
+        }
+        if (stripos($ptName, 'BUMA') !== false) {
+            return 'KANTOR BUMA';
+        }
+        if (stripos($ptName, 'SANZAYA') !== false) {
+            return 'KANTOR SANZAYA';
+        }
+        return 'KANTOR ' . strtoupper($ptName !== '' && $ptName !== '-' ? $ptName : 'PUSAT');
+    }
+
+    private function buildDashboardAnalytics($items, $annualItems, Request $request, $companies, array $selectedCompanyIds): array
+    {
+        $selectedBulans = array_values(array_filter(
+            array_map('intval', $this->normalizeList($request->input('bulan'))),
+            fn ($m) => $m >= 1 && $m <= 12
+        ));
+        $selectedYear = $request->filled('tahun') ? (int) $request->input('tahun') : null;
+        $selectedSales = trim((string) $request->input('nama_sales', ''));
+
+        $monthOrder = [];
+        foreach (self::MONTHS_INDO as $num => $name) {
+            $monthOrder[$name] = $num;
+        }
+        $monthOrder['Lainnya'] = 13;
+
+        $totalPenjualan = 0.0;
+        $salesBreakdown = [];
+        $ptBreakdown = [];
+        $monthBreakdown = [];
+        $brandBreakdown = [];
+        $outletDetailsMap = [];
+        $produkDetailsMap = [];
+
+        foreach ($items as $row) {
+            $val = (float) ($row->total ?? 0);
+            $totalPenjualan += $val;
+
+            $ptName = trim((string) ($row->company?->name ?? ''));
+            if ($ptName === '' || $ptName === '-') {
+                $ptName = 'Lainnya';
+            }
+
+            $mName = 'Lainnya';
+            if (!empty($row->tanggal)) {
+                try {
+                    $mNum = (int) Carbon::parse($row->tanggal)->format('n');
+                    $mName = self::MONTHS_INDO[$mNum] ?? 'Lainnya';
+                } catch (\Throwable $e) {
+                    $mName = 'Lainnya';
+                }
+            }
+            $monthBreakdown[$mName] = ($monthBreakdown[$mName] ?? 0.0) + $val;
+
+            $outletName = trim((string) ($row->outlet?->name ?? ''));
+            if ($outletName !== '' && !in_array(strtolower($outletName), ['-', '0', 'null', 'none', 'lainnya'])) {
+                if (!isset($outletDetailsMap[$outletName])) {
+                    $outletDetailsMap[$outletName] = ['total' => 0.0, 'count' => 0, 'pt' => [], 'bulan' => []];
+                }
+                $outletDetailsMap[$outletName]['total'] += $val;
+                $outletDetailsMap[$outletName]['count'] += 1;
+                $outletDetailsMap[$outletName]['pt'][$ptName] = ($outletDetailsMap[$outletName]['pt'][$ptName] ?? 0.0) + $val;
+                $outletDetailsMap[$outletName]['bulan'][$mName] = ($outletDetailsMap[$outletName]['bulan'][$mName] ?? 0.0) + $val;
+            }
+
+            $brandName = trim((string) ($row->brand ?? ''));
+            if ($brandName !== '' && $brandName !== '-') {
+                $brandBreakdown[$brandName] = ($brandBreakdown[$brandName] ?? 0.0) + $val;
+            }
+
+            $prodName = trim((string) ($row->nama_produk ?? ''));
+            if ($prodName === '' || $prodName === '-') {
+                $prodName = !empty($row->no_faktur) ? 'Faktur ' . trim((string) $row->no_faktur) : '';
+            }
+            if ($prodName !== '') {
+                $qtyVal = $this->parseFlexibleNumber($row->qty ?? 0);
+                if (!isset($produkDetailsMap[$prodName])) {
+                    $produkDetailsMap[$prodName] = [
+                        'total' => 0.0,
+                        'count' => 0,
+                        'qty' => 0.0,
+                        'satuan' => trim((string) ($row->satuan ?? '')) ?: 'Pcs',
+                        'pt' => [],
+                        'bulan' => [],
+                    ];
+                }
+                $produkDetailsMap[$prodName]['total'] += $val;
+                $produkDetailsMap[$prodName]['count'] += 1;
+                $produkDetailsMap[$prodName]['qty'] += $qtyVal;
+                $produkDetailsMap[$prodName]['pt'][$ptName] = ($produkDetailsMap[$prodName]['pt'][$ptName] ?? 0.0) + $val;
+                $produkDetailsMap[$prodName]['bulan'][$mName] = ($produkDetailsMap[$prodName]['bulan'][$mName] ?? 0.0) + $val;
+            }
+
+            $salesLabel = $this->resolveSalesLabel($row, $ptName);
+            $salesBreakdown[$salesLabel] = ($salesBreakdown[$salesLabel] ?? 0.0) + $val;
+            $ptBreakdown[$ptName] = ($ptBreakdown[$ptName] ?? 0.0) + $val;
+        }
+
+        arsort($salesBreakdown);
+        arsort($ptBreakdown);
+        arsort($brandBreakdown);
+        uasort($outletDetailsMap, fn ($a, $b) => $b['total'] <=> $a['total']);
+        uasort($produkDetailsMap, fn ($a, $b) => $b['total'] != $a['total'] ? ($b['total'] <=> $a['total']) : ($b['count'] <=> $a['count']));
+
+        $outletDetailFormatted = [];
+        $totalOutletNominal = 0.0;
+        foreach ($outletDetailsMap as $od) {
+            $totalOutletNominal += $od['total'];
+        }
+        foreach (array_slice($outletDetailsMap, 0, 15, true) as $outlet => $od) {
+            $ptFmt = [];
+            arsort($od['pt']);
+            foreach ($od['pt'] as $pt => $v) {
+                $ptFmt[$pt] = $this->formatRp($v);
+            }
+            $blnFmt = [];
+            uksort($od['bulan'], fn ($a, $b) => ($monthOrder[$a] ?? 99) <=> ($monthOrder[$b] ?? 99));
+            foreach ($od['bulan'] as $b => $v) {
+                $blnFmt[$b] = $this->formatRp($v);
+            }
+            $outletDetailFormatted[$outlet] = [
+                'total_formatted' => $this->formatRp($od['total']),
+                'count' => $od['count'],
+                'pt' => $ptFmt,
+                'bulan' => $blnFmt,
+            ];
+        }
+
+        $produkDetailFormatted = [];
+        $totalProdukNominal = 0.0;
+        foreach ($produkDetailsMap as $pd) {
+            $totalProdukNominal += $pd['total'];
+        }
+        foreach (array_slice($produkDetailsMap, 0, 15, true) as $prod => $pd) {
+            $ptFmt = [];
+            arsort($pd['pt']);
+            foreach ($pd['pt'] as $pt => $v) {
+                $ptFmt[$pt] = $this->formatRp($v);
+            }
+            $blnFmt = [];
+            uksort($pd['bulan'], fn ($a, $b) => ($monthOrder[$a] ?? 99) <=> ($monthOrder[$b] ?? 99));
+            foreach ($pd['bulan'] as $b => $v) {
+                $blnFmt[$b] = $this->formatRp($v);
+            }
+            $produkDetailFormatted[$prod] = [
+                'total_formatted' => $this->formatRp($pd['total']),
+                'total_num' => $pd['total'],
+                'count' => $pd['count'],
+                'qty' => round($pd['qty'], 2),
+                'satuan' => $pd['satuan'],
+                'pt' => $ptFmt,
+                'bulan' => $blnFmt,
+            ];
+        }
+
+        $salesBreakdownFormatted = [];
+        foreach ($salesBreakdown as $s => $v) {
+            $salesBreakdownFormatted[$s] = $this->formatRp($v);
+        }
+
+        $ptBreakdownFormatted = [];
+        foreach ($ptBreakdown as $p => $v) {
+            $ptBreakdownFormatted[$p] = $this->formatRp($v);
+        }
+
+        $brandBreakdownFormatted = [];
+        foreach ($brandBreakdown as $b => $v) {
+            $brandBreakdownFormatted[$b] = $this->formatRp($v);
+        }
+
+        uksort($monthBreakdown, fn ($a, $b) => ($monthOrder[$a] ?? 99) <=> ($monthOrder[$b] ?? 99));
+        $monthBreakdownFormatted = [];
+        foreach ($monthBreakdown as $m => $v) {
+            $monthBreakdownFormatted[$m] = $this->formatRp($v);
+        }
+
+        // Monthly reference (selected months OR current month)
+        $refTotalPenjualan = 0.0;
+        $refPtBreakdown = [];
+        $refSalesBreakdown = [];
+        $monthlyPeriodLabel = '';
+
+        if (!empty($selectedBulans)) {
+            $refTotalPenjualan = $totalPenjualan;
+            $refPtBreakdown = $ptBreakdown;
+            $refSalesBreakdown = $salesBreakdown;
+            $labels = array_map(fn ($m) => self::MONTHS_INDO[$m] ?? (string) $m, $selectedBulans);
+            $monthlyPeriodLabel = implode(', ', $labels);
+        } else {
+            $currentMonthNum = (int) date('n');
+            $monthlyPeriodLabel = (self::MONTHS_INDO[$currentMonthNum] ?? 'Bulan Ini') . ($selectedYear ? ' ' . $selectedYear : '');
+            foreach ($items as $row) {
+                if (empty($row->tanggal)) {
+                    continue;
+                }
+                try {
+                    $parsed = Carbon::parse($row->tanggal);
+                    $sameMonth = (int) $parsed->format('n') === $currentMonthNum;
+                    $sameYear = $selectedYear ? ((int) $parsed->format('Y') === $selectedYear) : ((int) $parsed->format('Y') === (int) date('Y'));
+                    if (!$sameMonth || !$sameYear) {
+                        continue;
+                    }
+                } catch (\Throwable $e) {
+                    continue;
+                }
+                $val = (float) ($row->total ?? 0);
+                $ptName = trim((string) ($row->company?->name ?? '')) ?: 'Lainnya';
+                $salesLabel = $this->resolveSalesLabel($row, $ptName);
+                $refTotalPenjualan += $val;
+                $refPtBreakdown[$ptName] = ($refPtBreakdown[$ptName] ?? 0.0) + $val;
+                $refSalesBreakdown[$salesLabel] = ($refSalesBreakdown[$salesLabel] ?? 0.0) + $val;
+            }
+        }
+
+        arsort($refPtBreakdown);
+        arsort($refSalesBreakdown);
+        $refPtBreakdownFormatted = [];
+        foreach ($refPtBreakdown as $p => $v) {
+            $refPtBreakdownFormatted[$p] = $this->formatRp($v);
+        }
+        $refSalesBreakdownFormatted = [];
+        foreach ($refSalesBreakdown as $s => $v) {
+            $refSalesBreakdownFormatted[$s] = $this->formatRp($v);
+        }
+
+        // Annual reference (all months within active year/PT/sales/jenis/outlet/search)
+        $totalPenjualanAnnual = 0.0;
+        $ptBreakdownAnnual = [];
+        $salesBreakdownAnnual = [];
+        foreach ($annualItems as $row) {
+            $val = (float) ($row->total ?? 0);
+            $ptName = trim((string) ($row->company?->name ?? '')) ?: 'Lainnya';
+            $salesLabel = $this->resolveSalesLabel($row, $ptName);
+            $totalPenjualanAnnual += $val;
+            $ptBreakdownAnnual[$ptName] = ($ptBreakdownAnnual[$ptName] ?? 0.0) + $val;
+            $salesBreakdownAnnual[$salesLabel] = ($salesBreakdownAnnual[$salesLabel] ?? 0.0) + $val;
+        }
+        arsort($ptBreakdownAnnual);
+        arsort($salesBreakdownAnnual);
+        $ptBreakdownAnnualFormatted = [];
+        foreach ($ptBreakdownAnnual as $p => $v) {
+            $ptBreakdownAnnualFormatted[$p] = $this->formatRp($v);
+        }
+        $salesBreakdownAnnualFormatted = [];
+        foreach ($salesBreakdownAnnual as $s => $v) {
+            $salesBreakdownAnnualFormatted[$s] = $this->formatRp($v);
+        }
+
+        // Resolve Company Targets for selected / allowed companies
+        $targetPtNames = [];
+        if (!empty($selectedCompanyIds)) {
+            $targetPtNames = $companies
+                ->whereIn('id', array_map('intval', $selectedCompanyIds))
+                ->pluck('name')
+                ->filter()
+                ->values()
+                ->all();
+        } else {
+            $targetPtNames = $companies->pluck('name')->filter()->values()->all();
+        }
+
+        $companyTargets = collect([]);
+        try {
+            if (Schema::hasTable('company_targets')) {
+                $companyTargets = ReportController::getCompanyTargetsForPt($targetPtNames);
+            }
+        } catch (\Throwable $e) {
+            $companyTargets = collect([]);
+        }
+
+        $monthMultiplier = !empty($selectedBulans) ? count($selectedBulans) : 1;
+        $targetBulanan = 0.0;
+        $targetDetail = [];
+        $capaianDetail = [];
+
+        $formatCapaian = function (float $salesVal, float $targetVal): array {
+            if ($targetVal <= 0) {
+                return ['sales' => $salesVal, 'percent' => '0%'];
+            }
+            $pct = ($salesVal / $targetVal) * 100;
+            return ['sales' => $salesVal, 'percent' => number_format($pct, 1, ',', '.') . '%'];
+        };
+
+        if ($companyTargets->count() > 0 && $selectedSales === '') {
+            foreach ($companyTargets as $ct) {
+                $baseMonthly = ($ct->monthly_target > 0)
+                    ? (float) $ct->monthly_target
+                    : (($ct->annual_target > 0) ? round((float) $ct->annual_target / 12) : 0.0);
+                $ctMonthlyTarget = $baseMonthly * $monthMultiplier;
+                $targetBulanan += $ctMonthlyTarget;
+
+                $ptPenjualan = 0.0;
+                foreach ($refPtBreakdown as $nPt => $val) {
+                    if (ReportController::matchesPtRow($nPt, '', [$ct->name])) {
+                        $ptPenjualan += $val;
+                    }
+                }
+                if ($ptPenjualan == 0.0 && isset($refPtBreakdown[$ct->name])) {
+                    $ptPenjualan = $refPtBreakdown[$ct->name];
+                }
+
+                $targetDetail[$ct->name] = $ctMonthlyTarget > 0 ? $this->formatRp($ctMonthlyTarget) : 'Tanpa Target';
+                $capaianDetail[$ct->name] = $formatCapaian($ptPenjualan, $ctMonthlyTarget);
+            }
+        } elseif ($selectedSales !== '') {
+            $userWithTarget = User::where('name', $selectedSales)
+                ->orWhere('spreadsheet_sales_name', $selectedSales)
+                ->first();
+            if ($userWithTarget && (float) ($userWithTarget->monthly_target ?? 0) > 0) {
+                $targetBulanan = (float) $userWithTarget->monthly_target * $monthMultiplier;
+                $targetDetail[$userWithTarget->name] = $this->formatRp($targetBulanan);
+                $capaianDetail[$userWithTarget->name] = $formatCapaian($refTotalPenjualan, $targetBulanan);
+            }
+        } else {
+            $usersWithTarget = User::whereNotNull('monthly_target')
+                ->where('monthly_target', '>', 0)
+                ->orderByDesc('monthly_target')
+                ->get();
+            foreach ($usersWithTarget as $u) {
+                $uTarget = (float) $u->monthly_target * $monthMultiplier;
+                $targetBulanan += $uTarget;
+                $salesKey = $u->spreadsheet_sales_name ?: $u->name;
+                $userPenjualan = 0.0;
+                foreach ($refSalesBreakdown as $key => $val) {
+                    if (strcasecmp(trim((string) $key), trim((string) $salesKey)) === 0 || strcasecmp(trim((string) $key), trim((string) $u->name)) === 0) {
+                        $userPenjualan += $val;
+                    }
+                }
+                $targetDetail[$u->name] = $this->formatRp($uTarget);
+                $capaianDetail[$u->name] = $formatCapaian($userPenjualan, $uTarget);
+            }
+        }
+
+        foreach ($targetDetail as $key => $val) {
+            if (isset($capaianDetail[$key])) {
+                $salesVal = (float) ($capaianDetail[$key]['sales'] ?? 0);
+                $percentStr = $capaianDetail[$key]['percent'] ?? '0%';
+                if ($val === 'Tanpa Target' || $percentStr === 'Tanpa Target' || $percentStr === '-') {
+                    $targetDetail[$key] = $this->formatRp($salesVal) . ' (Tanpa Target)';
+                } else {
+                    $targetDetail[$key] = $this->formatRp($salesVal) . ' (' . $percentStr . ')';
+                }
+            }
+        }
+
+        $capaianTarget = $targetBulanan > 0
+            ? number_format(($refTotalPenjualan / $targetBulanan) * 100, 1, ',', '.') . '%'
+            : null;
+
+        $targetTahunan = null;
+        $capaianTahunan = null;
+        $targetTahunanDetail = [];
+        $capaianTahunanDetail = [];
+
+        $targetTahunanVal = (float) $companyTargets->sum('annual_target');
+        if ($targetTahunanVal > 0 && $selectedSales === '') {
+            $targetTahunan = $this->formatRp($targetTahunanVal);
+            foreach ($companyTargets as $ct) {
+                $ptPenjualanAnn = 0.0;
+                foreach ($ptBreakdownAnnual as $nPt => $val) {
+                    if (ReportController::matchesPtRow($nPt, '', [$ct->name])) {
+                        $ptPenjualanAnn += $val;
+                    }
+                }
+                if ($ptPenjualanAnn == 0.0 && isset($ptBreakdownAnnual[$ct->name])) {
+                    $ptPenjualanAnn = $ptBreakdownAnnual[$ct->name];
+                }
+                $capPct = ($ct->annual_target > 0) ? ($ptPenjualanAnn / (float) $ct->annual_target) * 100 : 0.0;
+                $targetTahunanDetail[$ct->name] = $this->formatRp($ptPenjualanAnn) . ' (' . number_format($capPct, 1, ',', '.') . '%)';
+                $capaianTahunanDetail[$ct->name] = number_format($capPct, 1, ',', '.') . '%';
+            }
+            $capaianTahunan = number_format(($totalPenjualanAnnual / $targetTahunanVal) * 100, 1, ',', '.') . '%';
+        } else {
+            $targetTahunan = 'Tanpa Target';
+            $capaianTahunan = '-';
+            $scopeLabel = !empty($targetPtNames) && !empty($selectedCompanyIds) ? implode(', ', $targetPtNames) : 'Semua PT';
+            $targetTahunanDetail[$scopeLabel] = $this->formatRp($totalPenjualanAnnual) . ' (Tanpa Target)';
+            $capaianTahunanDetail[$scopeLabel] = '-';
+        }
+
+        $topOutletName = !empty($outletDetailsMap) ? array_key_first($outletDetailsMap) : '-';
+        $topOutletCount = $topOutletName !== '-' ? (int) ($outletDetailsMap[$topOutletName]['count'] ?? 0) : 0;
+        $topProdukName = !empty($produkDetailsMap) ? array_key_first($produkDetailsMap) : '-';
+        $topProdukCount = $topProdukName !== '-' ? (int) ($produkDetailsMap[$topProdukName]['count'] ?? 0) : 0;
+
+        return [
+            'total_transaksi' => $items->count(),
+            'total_pendapatan' => $totalPenjualan,
+            'pendapatan_bmhp' => (float) $items->where('jenis_barang', 'BMHP')->sum('total'),
+            'pendapatan_alat' => (float) $items->where('jenis_barang', 'ALAT')->sum('total'),
+            'total_penjualan' => $this->formatRp($totalPenjualanAnnual),
+            'total_penjualan_filtered' => $this->formatRp($totalPenjualan),
+            'total_penjualan_bulan_ini' => $this->formatRp($refTotalPenjualan),
+            'monthly_period_label' => $monthlyPeriodLabel,
+            'annual_period_label' => $selectedYear ? 'Tahun ' . $selectedYear : 'Semua Tahun',
+            'target_bulanan' => $targetBulanan > 0 ? $this->formatRp($targetBulanan) : null,
+            'capaian_target' => $capaianTarget,
+            'target_tahunan' => $targetTahunan,
+            'capaian_tahunan' => $capaianTahunan,
+            'target_detail' => $targetDetail,
+            'capaian_detail' => $capaianDetail,
+            'target_tahunan_detail' => $targetTahunanDetail,
+            'capaian_tahunan_detail' => $capaianTahunanDetail,
+            'top_outlet' => $topOutletName,
+            'top_outlet_count' => $topOutletCount,
+            'top_produk' => $topProdukName,
+            'top_produk_count' => $topProdukCount,
+            'total_outlet' => $this->formatRp($totalOutletNominal),
+            'total_produk' => $this->formatRp($totalProdukNominal),
+            'penjualan_detail' => $salesBreakdownFormatted,
+            'sales_penjualan_bulan_ini' => $refSalesBreakdownFormatted,
+            'sales_penjualan_tahunan' => $salesBreakdownAnnualFormatted,
+            'pt_penjualan_detail' => $ptBreakdownFormatted,
+            'pt_penjualan_bulan_ini' => $refPtBreakdownFormatted,
+            'pt_penjualan_tahunan' => $ptBreakdownAnnualFormatted,
+            'brand_detail' => $brandBreakdownFormatted,
+            'bulan_detail' => $monthBreakdownFormatted,
+            'outlet_detail' => $outletDetailFormatted,
+            'produk_detail' => $produkDetailFormatted,
+        ];
+    }
+
     public function index(Request $request)
     {
-        $query = LogisticReport::query();
-
-        if ($request->filled('bulan')) {
-            $bulans = (array) $request->bulan;
-            $query->where(function ($q) use ($bulans) {
-                foreach ($bulans as $bulan) {
-                    $q->orWhereMonth('tanggal', $bulan);
-                }
-            });
-        }
-        if ($request->filled('tahun')) {
-            $query->whereYear('tanggal', $request->tahun);
-        }
         $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
-        if ($allowedCompanyIds !== null) {
-            $query->whereIn('company_id', $allowedCompanyIds);
-        }
+        $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
 
-        $selectedCompanyIds = $this->normalizeCompanyIds($request->input('company_id'));
-        if (!empty($selectedCompanyIds)) {
-            $query->whereIn('company_id', $selectedCompanyIds);
-        }
-        if ($request->filled('nama_sales')) {
-            $query->where('nama_sales', $request->nama_sales);
-        }
-        if ($request->filled('jenis_barang')) {
-            $query->where('jenis_barang', $request->jenis_barang);
-        }
-        if ($request->filled('outlet_id')) {
-            $query->where('outlet_id', $request->outlet_id);
-        }
-
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
-        
-        $summary = [
-            'total_transaksi' => $items->count(),
-            'total_pendapatan' => $items->sum('total'),
-            'pendapatan_bmhp' => $items->where('jenis_barang', 'BMHP')->sum('total'),
-            'pendapatan_alat' => $items->where('jenis_barang', 'ALAT')->sum('total'),
-        ];
 
-        // Prepare chart data (monthly revenue)
-        \Carbon\Carbon::setLocale('id');
-        $chartData = $items->groupBy(function($item) {
-            return \Carbon\Carbon::parse($item->tanggal)->format('Y-m');
-        })->map(function ($monthItems, $month) {
-            return [
-                'tanggal' => \Carbon\Carbon::parse($month.'-01')->translatedFormat('F'),
-                'total' => $monthItems->sum('total'),
-                'sort_key' => $month
-            ];
-        })->sortBy('sort_key')->values();
-        
-        // Coba ambil user dengan role Sales, kalau kosong ambil semua (fallback)
-        try {
-            $sales = \App\Models\User::role('Sales')->get(['id', 'name']);
-            if ($sales->isEmpty()) $sales = \App\Models\User::orderBy('name')->get(['id', 'name']);
-        } catch (\Exception $e) {
-            $sales = \App\Models\User::orderBy('name')->get(['id', 'name']);
+        // Annual collection (same filters except bulan) for Penjualan Tahunan KPI
+        $hasMonthFilter = !empty($this->normalizeList($request->input('bulan')));
+        if ($hasMonthFilter) {
+            $annualQuery = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, false);
+            $annualItems = $annualQuery->with(['company'])->get(['id', 'company_id', 'nama_sales', 'total', 'tanggal']);
+        } else {
+            $annualItems = $items;
         }
 
-        $outlets = \App\Models\Outlet::orderBy('name')->get(['id', 'name']);
-        $companiesQuery = \App\Models\Company::orderBy('name');
+        $companiesQuery = Company::orderBy('name');
         if ($allowedCompanyIds !== null) {
             $companiesQuery->whereIn('id', $allowedCompanyIds);
         }
         $companies = $companiesQuery->get(['id', 'name']);
 
-        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;
+        $summary = $this->buildDashboardAnalytics($items, $annualItems, $request, $companies, $selectedCompanyIds);
+
+        // Prepare chartData for backwards compatibility
+        Carbon::setLocale('id');
+        $chartData = $items->groupBy(function ($item) {
+            return $item->tanggal ? Carbon::parse($item->tanggal)->format('Y-m') : '0000-00';
+        })->map(function ($monthItems, $month) {
+            return [
+                'tanggal' => $month !== '0000-00' ? Carbon::parse($month . '-01')->translatedFormat('F') : 'Lainnya',
+                'total' => $monthItems->sum('total'),
+                'sort_key' => $month,
+            ];
+        })->sortBy('sort_key')->values();
+
+        // Sales options: Role Sales (or fallback users) merged with distinct historical nama_sales in logistic_reports
+        try {
+            $salesUsers = User::role('Sales')->orderBy('name')->get(['id', 'name']);
+            if ($salesUsers->isEmpty()) {
+                $salesUsers = User::orderBy('name')->get(['id', 'name']);
+            }
+        } catch (\Throwable $e) {
+            $salesUsers = User::orderBy('name')->get(['id', 'name']);
+        }
+
+        $historicalSalesQuery = LogisticReport::query()
+            ->select('nama_sales')
+            ->distinct()
+            ->whereNotNull('nama_sales')
+            ->where('nama_sales', '!=', '');
+        if ($allowedCompanyIds !== null) {
+            $historicalSalesQuery->whereIn('company_id', $allowedCompanyIds);
+        }
+        $historicalSales = $historicalSalesQuery->pluck('nama_sales');
+
+        $salesNameSet = collect($salesUsers->pluck('name'))
+            ->concat($historicalSales)
+            ->map(fn ($n) => trim((string) $n))
+            ->filter()
+            ->unique(fn ($n) => strtolower($n))
+            ->sort()
+            ->values();
+
+        $sales = $salesNameSet->map(fn ($name, $idx) => ['id' => $idx + 1, 'name' => $name])->values();
+
+        $outlets = Outlet::orderBy('name')->get(['id', 'name']);
+
+        $dbYearsQuery = LogisticReport::query()->selectRaw('YEAR(tanggal) as y')->distinct()->whereNotNull('tanggal');
+        if ($allowedCompanyIds !== null) {
+            $dbYearsQuery->whereIn('company_id', $allowedCompanyIds);
+        }
+        $currentYear = (int) date('Y');
+        $availableYears = collect(range($currentYear, $currentYear - 5))
+            ->concat($dbYearsQuery->pluck('y')->map(fn ($y) => (int) $y)->filter(fn ($y) => $y > 2000))
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $page = Paginator::resolveCurrentPage() ?: 1;
         $perPage = 50;
-        $paginatedItems = new \Illuminate\Pagination\LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(), 
-            $items->count(), 
-            $perPage, 
-            $page, 
-            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath(), 'query' => $request->query()]
+        $paginatedItems = new LengthAwarePaginator(
+            $items->forPage($page, $perPage)->values(),
+            $items->count(),
+            $perPage,
+            $page,
+            ['path' => Paginator::resolveCurrentPath(), 'query' => $request->query()]
         );
 
         return Inertia::render('LogisticReports/Index', [
@@ -135,9 +663,10 @@ class LogisticReportController extends Controller
             'sales' => $sales,
             'outlets' => $outlets,
             'companies' => $companies,
-            'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'outlet_id', 'nama_sales']),
+            'availableYears' => $availableYears,
+            'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'outlet_id', 'nama_sales', 'search']),
             'summary' => $summary,
-            'chartData' => $chartData
+            'chartData' => $chartData,
         ]);
     }
 
@@ -218,22 +747,22 @@ class LogisticReportController extends Controller
             'ppn' => 'nullable|numeric',
             'jenis_barang' => 'nullable|string',
         ]);
-        
+
         $qty = $this->parseFlexibleNumber($validated['qty'] ?? 0);
         $hna = $this->parseFlexibleNumber($validated['hna'] ?? 0);
         $validated['hna'] = round($hna, 2);
         $validated['subtotal'] = round($qty * $hna, 2);
         $validated['ppn'] = round($this->parseFlexibleNumber($validated['ppn'] ?? 0), 2);
         $validated['total'] = round($validated['subtotal'] + $validated['ppn'], 2);
-        $validated['grand_total'] = 0; // Field ini diabaikan karena akan dikalkulasi ulang
+        $validated['grand_total'] = 0;
 
         if (!empty($validated['outlet_name'])) {
             $outletName = $validated['outlet_name'];
-            $mapping = \App\Models\OutletMapping::where('raw_name', $outletName)->with('outlet')->first();
+            $mapping = OutletMapping::where('raw_name', $outletName)->with('outlet')->first();
             if ($mapping && $mapping->outlet) {
                 $outletName = $mapping->outlet->name;
             }
-            $outlet = \App\Models\Outlet::firstOrCreate(['name' => $outletName]);
+            $outlet = Outlet::firstOrCreate(['name' => $outletName]);
             $validated['outlet_id'] = $outlet->id;
         } else {
             $validated['outlet_id'] = null;
@@ -245,7 +774,7 @@ class LogisticReportController extends Controller
         } else {
             LogisticReport::create($validated);
         }
-        
+
         return redirect()->back()->with('success', 'Data berhasil disimpan.');
     }
 
@@ -260,86 +789,59 @@ class LogisticReportController extends Controller
         ini_set('memory_limit', '-1');
         ini_set('max_execution_time', 300);
 
-        $query = LogisticReport::query();
-
-        if ($request->filled('bulan')) {
-            $bulans = (array) $request->bulan;
-            $query->where(function ($q) use ($bulans) {
-                foreach ($bulans as $bulan) {
-                    $q->orWhereMonth('tanggal', $bulan);
-                }
-            });
-        }
-        if ($request->filled('tahun')) {
-            $query->whereYear('tanggal', $request->tahun);
-        }
         $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
-        if ($allowedCompanyIds !== null) {
-            $query->whereIn('company_id', $allowedCompanyIds);
-        }
+        $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
 
-        $selectedCompanyIds = $this->normalizeCompanyIds($request->input('company_id'));
-        if (!empty($selectedCompanyIds)) {
-            $query->whereIn('company_id', $selectedCompanyIds);
-        }
-        if ($request->filled('nama_sales')) {
-            $query->where('nama_sales', $request->nama_sales);
-        }
-        if ($request->filled('jenis_barang')) {
-            $query->where('jenis_barang', $request->jenis_barang);
-        }
-        if ($request->filled('outlet_id')) {
-            $query->where('outlet_id', $request->outlet_id);
-        }
-
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
-        
+
         $summary = [
             'total_transaksi' => $items->count(),
             'total_pendapatan' => $items->sum('total'),
             'pendapatan_bmhp' => $items->where('jenis_barang', 'BMHP')->sum('total'),
             'pendapatan_alat' => $items->where('jenis_barang', 'ALAT')->sum('total'),
         ];
-        
+
         $activeFilters = [];
-        if ($request->filled('bulan')) {
-            $monthNames = [
-                1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 
-                5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 
-                9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-            ];
-            $bulans = (array) $request->bulan;
-            $bulanTexts = array_map(function($b) use ($monthNames) {
-                return $monthNames[(int)$b] ?? $b;
-            }, $bulans);
+        $bulans = $this->normalizeList($request->input('bulan'));
+        if (!empty($bulans)) {
+            $bulanTexts = array_map(fn ($b) => self::MONTHS_INDO[(int) $b] ?? $b, $bulans);
             $activeFilters['Bulan'] = implode(', ', $bulanTexts);
         }
-        if ($request->filled('tahun')) $activeFilters['Tahun'] = $request->tahun;
+        if ($request->filled('tahun')) {
+            $activeFilters['Tahun'] = $request->input('tahun');
+        }
         if (!empty($selectedCompanyIds)) {
-            $companyNames = \App\Models\Company::whereIn('id', $selectedCompanyIds)->orderBy('name')->pluck('name')->toArray();
+            $companyNames = Company::whereIn('id', $selectedCompanyIds)->orderBy('name')->pluck('name')->toArray();
             if (!empty($companyNames)) {
                 $activeFilters['Nama PT'] = implode(', ', $companyNames);
             }
         }
-        if ($request->filled('nama_sales')) $activeFilters['Nama Sales'] = $request->nama_sales;
-        if ($request->filled('jenis_barang')) $activeFilters['Jenis Barang'] = $request->jenis_barang;
+        if ($request->filled('nama_sales')) {
+            $activeFilters['Nama Sales'] = $request->input('nama_sales');
+        }
+        if ($request->filled('jenis_barang')) {
+            $activeFilters['Jenis Barang'] = $request->input('jenis_barang');
+        }
         if ($request->filled('outlet_id')) {
-            $outlet = \App\Models\Outlet::find($request->outlet_id);
-            if($outlet) $activeFilters['Pelanggan'] = $outlet->name;
+            $outlet = Outlet::find($request->input('outlet_id'));
+            if ($outlet) {
+                $activeFilters['Pelanggan'] = $outlet->name;
+            }
+        }
+        if ($request->filled('search')) {
+            $activeFilters['Pencarian'] = trim((string) $request->input('search'));
         }
 
         $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg'];
-        
+
         $requestedColumns = $request->query('columns', $allHeadings);
         if (!is_array($requestedColumns)) {
             $requestedColumns = $allHeadings;
         }
-        
-        // Filter headings based on requested columns, keeping original order
-        $headings = array_values(array_filter($allHeadings, function($h) use ($requestedColumns) {
-            return in_array($h, $requestedColumns);
-        }));
+
+        $headings = array_values(array_filter($allHeadings, fn ($h) => in_array($h, $requestedColumns)));
 
         $fmtNum = function ($v) {
             $rounded = round((float) $v, 2);
@@ -348,122 +850,100 @@ class LogisticReportController extends Controller
                 : number_format($rounded, 0, ',', '.');
         };
 
-        $rows = $items->map(function($item, $key) use ($allHeadings, $headings, $fmtNum) {
+        $rows = $items->map(function ($item, $key) use ($headings, $fmtNum) {
             $fullRow = [
-                'No' => $key + 1, 
-                'Nama PT' => $item->company ? $item->company->name : '-', 
-                'Pelanggan' => $item->outlet ? $item->outlet->name : '-', 
-                'Jenis' => $item->jenis_pelanggan, 
-                'Tanggal' => $item->tanggal, 
-                'Sales Name' => $item->nama_sales, 
-                'No Faktur' => $item->no_faktur, 
-                'ID PAKET' => $item->id_paket, 
-                'BRAND' => $item->brand, 
-                'Nama Produk' => $item->nama_produk, 
-                'Qty' => $item->qty, 
-                'Satuan' => $item->satuan, 
-                'HNA' => $fmtNum($item->hna), 
-                'Subtotal' => $fmtNum($item->subtotal), 
-                'PPN' => $fmtNum($item->ppn), 
-                'Total' => $fmtNum($item->total), 
+                'No' => $key + 1,
+                'Nama PT' => $item->company ? $item->company->name : '-',
+                'Pelanggan' => $item->outlet ? $item->outlet->name : '-',
+                'Jenis' => $item->jenis_pelanggan,
+                'Tanggal' => $item->tanggal,
+                'Sales Name' => $item->nama_sales,
+                'No Faktur' => $item->no_faktur,
+                'ID PAKET' => $item->id_paket,
+                'BRAND' => $item->brand,
+                'Nama Produk' => $item->nama_produk,
+                'Qty' => $item->qty,
+                'Satuan' => $item->satuan,
+                'HNA' => $fmtNum($item->hna),
+                'Subtotal' => $fmtNum($item->subtotal),
+                'PPN' => $fmtNum($item->ppn),
+                'Total' => $fmtNum($item->total),
                 'Grand Total' => $fmtNum($item->grand_total),
-                'Jenis Brg' => $item->jenis_barang
+                'Jenis Brg' => $item->jenis_barang,
             ];
-            
+
             $filteredRow = [];
             foreach ($headings as $h) {
                 $filteredRow[] = $fullRow[$h] ?? '';
             }
             return $filteredRow;
         });
-        
-        $revenuePerPt = $items->groupBy(function($item) {
-            return $item->company ? $item->company->name : '-';
-        })->map(function($ptItems) {
-            return $ptItems->sum('total');
-        });
-        
-        $pdf = Pdf::loadView('pdf.generic_table', ['title' => 'Laporan Logistik', 'headings' => $headings, 'rows' => $rows, 'summary' => $summary, 'activeFilters' => $activeFilters, 'revenuePerPt' => $revenuePerPt])->setPaper(request()->query('paper') === 'f4' ? [0, 0, 609.4488, 935.433] : request()->query('paper', 'a4'), request()->query('orientation', 'landscape'));
+
+        $revenuePerPt = $items->groupBy(fn ($item) => $item->company ? $item->company->name : '-')
+            ->map(fn ($ptItems) => $ptItems->sum('total'));
+
+        $pdf = Pdf::loadView('pdf.generic_table', [
+            'title' => 'Laporan Logistik',
+            'headings' => $headings,
+            'rows' => $rows,
+            'summary' => $summary,
+            'activeFilters' => $activeFilters,
+            'revenuePerPt' => $revenuePerPt,
+        ])->setPaper(
+            request()->query('paper') === 'f4' ? [0, 0, 609.4488, 935.433] : request()->query('paper', 'a4'),
+            request()->query('orientation', 'landscape')
+        );
+
         return request()->has('preview') ? $pdf->stream('Laporan_Logistik.pdf') : $pdf->download('Laporan_Logistik.pdf');
     }
 
     public function exportExcel(Request $request)
     {
-        $query = LogisticReport::query();
-
-        if ($request->filled('bulan')) {
-            $bulans = (array) $request->bulan;
-            $query->where(function ($q) use ($bulans) {
-                foreach ($bulans as $bulan) {
-                    $q->orWhereMonth('tanggal', $bulan);
-                }
-            });
-        }
-        if ($request->filled('tahun')) {
-            $query->whereYear('tanggal', $request->tahun);
-        }
         $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
-        if ($allowedCompanyIds !== null) {
-            $query->whereIn('company_id', $allowedCompanyIds);
-        }
-
-        $selectedCompanyIds = $this->normalizeCompanyIds($request->input('company_id'));
-        if (!empty($selectedCompanyIds)) {
-            $query->whereIn('company_id', $selectedCompanyIds);
-        }
-        if ($request->filled('nama_sales')) {
-            $query->where('nama_sales', $request->nama_sales);
-        }
-        if ($request->filled('jenis_barang')) {
-            $query->where('jenis_barang', $request->jenis_barang);
-        }
-        if ($request->filled('outlet_id')) {
-            $query->where('outlet_id', $request->outlet_id);
-        }
-
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 
         $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg'];
-        
+
         $requestedColumns = $request->query('columns', $allHeadings);
         if (!is_array($requestedColumns)) {
             $requestedColumns = $allHeadings;
         }
-        
-        $headings = array_values(array_filter($allHeadings, function($h) use ($requestedColumns) {
-            return in_array($h, $requestedColumns);
-        }));
 
-        $rows = $items->map(function($item, $key) use ($allHeadings, $headings) {
+        $headings = array_values(array_filter($allHeadings, fn ($h) => in_array($h, $requestedColumns)));
+
+        $rows = $items->map(function ($item, $key) use ($headings) {
             $fullRow = [
-                'No' => $key + 1, 
-                'Nama PT' => $item->company ? $item->company->name : '-', 
-                'Pelanggan' => $item->outlet ? $item->outlet->name : '-', 
-                'Jenis' => $item->jenis_pelanggan, 
-                'Tanggal' => $item->tanggal, 
-                'Sales Name' => $item->nama_sales, 
-                'No Faktur' => $item->no_faktur, 
-                'ID PAKET' => $item->id_paket, 
-                'BRAND' => $item->brand, 
-                'Nama Produk' => $item->nama_produk, 
-                'Qty' => $item->qty, 
-                'Satuan' => $item->satuan, 
-                'HNA' => $item->hna, 
-                'Subtotal' => $item->subtotal, 
-                'PPN' => $item->ppn, 
-                'Total' => $item->total, 
+                'No' => $key + 1,
+                'Nama PT' => $item->company ? $item->company->name : '-',
+                'Pelanggan' => $item->outlet ? $item->outlet->name : '-',
+                'Jenis' => $item->jenis_pelanggan,
+                'Tanggal' => $item->tanggal,
+                'Sales Name' => $item->nama_sales,
+                'No Faktur' => $item->no_faktur,
+                'ID PAKET' => $item->id_paket,
+                'BRAND' => $item->brand,
+                'Nama Produk' => $item->nama_produk,
+                'Qty' => $item->qty,
+                'Satuan' => $item->satuan,
+                'HNA' => $item->hna,
+                'Subtotal' => $item->subtotal,
+                'PPN' => $item->ppn,
+                'Total' => $item->total,
                 'Grand Total' => $item->grand_total,
-                'Jenis Brg' => $item->jenis_barang
+                'Jenis Brg' => $item->jenis_barang,
             ];
-            
+
             $filteredRow = [];
             foreach ($headings as $h) {
                 $filteredRow[] = $fullRow[$h] ?? '';
             }
             return $filteredRow;
         });
-        
-        return request()->has('preview') ? response(\App\Helpers\ExcelPreviewHelper::render(new GenericExport($rows, $headings)))->header('Content-Type', 'text/html') : Excel::download(new GenericExport($rows, $headings), 'Laporan_Logistik.xlsx');
+
+        return request()->has('preview')
+            ? response(\App\Helpers\ExcelPreviewHelper::render(new GenericExport($rows, $headings)))->header('Content-Type', 'text/html')
+            : Excel::download(new GenericExport($rows, $headings), 'Laporan_Logistik.xlsx');
     }
 }
