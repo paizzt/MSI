@@ -176,9 +176,9 @@ const getInitials = (name = '') => {
 };
 
 const TAB_FIELD_MAP = {
-    akun: ['name', 'email', 'password', 'role', 'company_id', 'position_id', 'division_name', 'spreadsheet_sales_name', 'monthly_target', 'marketing_areas', 'is_active'],
+    akun: ['name', 'email', 'password', 'role', 'company_id', 'position_id', 'division_name', 'spreadsheet_sales_name', 'monthly_target', 'marketing_areas'],
     kepegawaian: ['nik', 'address', 'education', 'phone', 'emergency_contact', 'employee_id', 'start_date', 'employment_status', 'salary', 'operational_allowance', 'bank_name', 'bank_account_number', 'bpjs_kesehatan', 'bpjs_ketenagakerjaan', 'work_days_per_week'],
-    akses: ['allowed_companies', 'feature_toggles', 'tanpa_keterlambatan', 'tanpa_lembur', 'tanpa_potongan_bpjs'],
+    akses: ['is_active', 'allowed_companies', 'feature_toggles', 'tanpa_keterlambatan', 'tanpa_lembur', 'tanpa_potongan_bpjs'],
     tampilan: ['preferences'],
 };
 
@@ -498,9 +498,10 @@ export default function Index({
         });
     };
 
-    const handleToggleStatus = (user, closePreviewAfter = false) => {
+    const handleToggleStatus = (user) => {
         if (!user || auth?.user?.id === user.id || togglingUserId === user.id) return;
         const currentlyActive = user.is_active !== false;
+        const nextActive = !currentlyActive;
 
         Swal.fire({
             title: currentlyActive ? 'Nonaktifkan Pengguna?' : 'Aktifkan Kembali Pengguna?',
@@ -522,11 +523,13 @@ export default function Index({
                 {},
                 {
                     preserveScroll: true,
+                    preserveState: true,
                     onSuccess: (page) => {
                         if (page?.props?.flash?.error) return;
-                        if (closePreviewAfter) {
-                            setIsPreviewModalOpen(false);
-                        }
+                        setData('is_active', nextActive);
+                        setEditingUser((prev) =>
+                            prev && prev.id === user.id ? { ...prev, is_active: nextActive } : prev
+                        );
                         const successMsg =
                             page?.props?.flash?.success ||
                             (currentlyActive
@@ -1108,67 +1111,41 @@ export default function Index({
                                             </div>
                                         </div>
 
-                                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2">
-                                            <div className="grid grid-cols-3 gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openPreviewModal(user)}
-                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-slate-800 hover:text-white text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                                                >
-                                                    <Eye className="w-4 h-4 shrink-0" />
-                                                    <span>Detail</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openBarcodeModal(user)}
-                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-emerald-700 hover:text-white hover:border-emerald-700 text-emerald-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                                                >
-                                                    <QrCode className="w-4 h-4 shrink-0" />
-                                                    <span>QR</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openEditModal(user)}
-                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
-                                                >
-                                                    <Edit className="w-4 h-4 shrink-0" />
-                                                    <span>Edit</span>
-                                                </button>
-                                            </div>
+                                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => openPreviewModal(user)}
+                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-slate-800 hover:text-white text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <Eye className="w-4 h-4 shrink-0" />
+                                                <span>Detail</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => openBarcodeModal(user)}
+                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-emerald-700 hover:text-white hover:border-emerald-700 text-emerald-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                            >
+                                                <QrCode className="w-4 h-4 shrink-0" />
+                                                <span>QR</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => openEditModal(user)}
+                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+                                            >
+                                                <Edit className="w-4 h-4 shrink-0" />
+                                                <span>Edit</span>
+                                            </button>
                                             {auth?.user?.id !== user.id && (
-                                                <div className="flex items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        disabled={togglingUserId === user.id}
-                                                        onClick={() => handleToggleStatus(user)}
-                                                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                                                            isActive
-                                                                ? 'bg-white hover:bg-amber-700 hover:text-white hover:border-amber-700 text-amber-700 border-amber-600'
-                                                                : 'bg-white hover:bg-emerald-700 hover:text-white hover:border-emerald-700 text-emerald-700 border-emerald-600'
-                                                        }`}
-                                                    >
-                                                        {isActive ? (
-                                                            <>
-                                                                <UserX className="w-4 h-4 shrink-0" />
-                                                                <span>{togglingUserId === user.id ? 'Memproses...' : 'Nonaktifkan'}</span>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <UserCheck className="w-4 h-4 shrink-0" />
-                                                                <span>{togglingUserId === user.id ? 'Memproses...' : 'Aktifkan'}</span>
-                                                            </>
-                                                        )}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDelete(user.id)}
-                                                        className="inline-flex items-center justify-center px-3.5 py-2.5 min-w-[44px] min-h-[44px] bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-red-600 border border-red-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                                                        title="Hapus Pengguna"
-                                                        aria-label={`Hapus ${user.name}`}
-                                                    >
-                                                        <Trash2 className="w-4 h-4 shrink-0" />
-                                                    </button>
-                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(user.id)}
+                                                    className="inline-flex items-center justify-center px-3 py-2.5 min-w-[44px] min-h-[44px] bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-red-600 border border-red-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                                                    title="Hapus Pengguna"
+                                                    aria-label={`Hapus ${user.name}`}
+                                                >
+                                                    <Trash2 className="w-4 h-4 shrink-0" />
+                                                </button>
                                             )}
                                         </div>
                                     </div>
@@ -1321,40 +1298,15 @@ export default function Index({
                                                         <span>Edit</span>
                                                     </button>
                                                     {auth?.user?.id !== user.id && (
-                                                        <>
-                                                            <button
-                                                                type="button"
-                                                                disabled={togglingUserId === user.id}
-                                                                onClick={() => handleToggleStatus(user)}
-                                                                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                                                                    isActive
-                                                                        ? 'bg-white hover:bg-amber-700 text-amber-700 hover:text-white border-amber-600 hover:border-amber-700'
-                                                                        : 'bg-white hover:bg-emerald-700 text-emerald-700 hover:text-white border-emerald-600 hover:border-emerald-700'
-                                                                }`}
-                                                                title={isActive ? 'Nonaktifkan Pengguna' : 'Aktifkan Pengguna'}
-                                                            >
-                                                                {isActive ? (
-                                                                    <>
-                                                                        <UserX className="w-3.5 h-3.5 shrink-0" />
-                                                                        <span>{togglingUserId === user.id ? '...' : 'Nonaktifkan'}</span>
-                                                                    </>
-                                                                ) : (
-                                                                    <>
-                                                                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                                                                        <span>{togglingUserId === user.id ? '...' : 'Aktifkan'}</span>
-                                                                    </>
-                                                                )}
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleDelete(user.id)}
-                                                                className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-red-600 text-red-600 hover:text-white border border-red-300 hover:border-red-600 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                                                                title="Hapus Pengguna"
-                                                                aria-label={`Hapus ${user.name}`}
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDelete(user.id)}
+                                                            className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-red-600 text-red-600 hover:text-white border border-red-300 hover:border-red-600 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                                                            title="Hapus Pengguna"
+                                                            aria-label={`Hapus ${user.name}`}
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
                                                     )}
                                                 </div>
                                             </td>
@@ -1537,36 +1489,6 @@ export default function Index({
                                                         Perusahaan utama tempat pengguna bertugas.
                                                     </p>
                                                 </div>
-                                                {isEditMode && auth?.user?.id !== editingUser?.id && (
-                                                    <div className="pt-2 border-t border-slate-200">
-                                                        <InputLabel value="Status Akun" className="mb-1.5" />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setData('is_active', !data.is_active)}
-                                                            className={`w-full flex items-center justify-between gap-3 p-3 min-h-[48px] rounded-xl border text-left transition-colors cursor-pointer ${
-                                                                data.is_active
-                                                                    ? 'bg-white border-blue-600 ring-1 ring-blue-600 text-slate-900'
-                                                                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-white'
-                                                            }`}
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <span
-                                                                    className={`block text-xs sm:text-sm font-semibold ${
-                                                                        data.is_active ? 'text-emerald-700' : 'text-red-700'
-                                                                    }`}
-                                                                >
-                                                                    {data.is_active ? 'Aktif' : 'Nonaktif'}
-                                                                </span>
-                                                                <span className="block text-xs text-slate-600">
-                                                                    {data.is_active
-                                                                        ? 'Pengguna dapat login ke aplikasi.'
-                                                                        : 'Akses login diblokir sementara.'}
-                                                                </span>
-                                                            </div>
-                                                            <SolidSwitch checked={data.is_active} />
-                                                        </button>
-                                                    </div>
-                                                )}
                                             </div>
 
                                             {/* Pekerjaan & Akses */}
@@ -1895,6 +1817,88 @@ export default function Index({
                                     {/* TAB 3: AKSES PT, POTONGAN & SAKLAR FITUR */}
                                     {activeFormTab === 'akses' && (
                                         <div className="space-y-5">
+                                            {/* Status Akun Pengguna (khusus mode Edit) */}
+                                            {isEditMode && editingUser && (
+                                                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                        <div className="min-w-0">
+                                                            <h5 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                                                                <span
+                                                                    className={`w-7 h-7 rounded-lg text-white inline-flex items-center justify-center shrink-0 ${
+                                                                        data.is_active ? 'bg-emerald-600' : 'bg-red-600'
+                                                                    }`}
+                                                                >
+                                                                    {data.is_active ? (
+                                                                        <UserCheck className="w-4 h-4" />
+                                                                    ) : (
+                                                                        <UserX className="w-4 h-4" />
+                                                                    )}
+                                                                </span>
+                                                                Status Akun Pengguna
+                                                            </h5>
+                                                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                                                <span
+                                                                    className={`inline-flex items-center gap-1.5 font-bold ${
+                                                                        data.is_active ? 'text-emerald-700' : 'text-red-700'
+                                                                    }`}
+                                                                >
+                                                                    <span
+                                                                        className={`w-2 h-2 rounded-full shrink-0 ${
+                                                                            data.is_active ? 'bg-emerald-600' : 'bg-red-600'
+                                                                        }`}
+                                                                    />
+                                                                    {data.is_active ? 'Aktif' : 'Nonaktif'}
+                                                                </span>
+                                                                <span className="text-slate-600">
+                                                                    {auth?.user?.id === editingUser.id
+                                                                        ? 'Akun yang sedang Anda gunakan tidak dapat dinonaktifkan.'
+                                                                        : data.is_active
+                                                                            ? 'Pengguna dapat login dan mengakses sistem.'
+                                                                            : 'Akses login pengguna diblokir sementara.'}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        {auth?.user?.id !== editingUser.id && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={togglingUserId === editingUser.id}
+                                                                onClick={() =>
+                                                                    handleToggleStatus({
+                                                                        ...editingUser,
+                                                                        is_active: data.is_active,
+                                                                    })
+                                                                }
+                                                                className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold border transition-colors shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                                                                    data.is_active
+                                                                        ? 'bg-white hover:bg-amber-700 text-amber-700 hover:text-white border-amber-600 hover:border-amber-700'
+                                                                        : 'bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700'
+                                                                }`}
+                                                            >
+                                                                {data.is_active ? (
+                                                                    <>
+                                                                        <UserX className="w-4 h-4 shrink-0" />
+                                                                        <span>
+                                                                            {togglingUserId === editingUser.id
+                                                                                ? 'Memproses...'
+                                                                                : 'Nonaktifkan Pengguna'}
+                                                                        </span>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <UserCheck className="w-4 h-4 shrink-0" />
+                                                                        <span>
+                                                                            {togglingUserId === editingUser.id
+                                                                                ? 'Memproses...'
+                                                                                : 'Aktifkan Pengguna'}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             {/* Grup Saklar Akses Perusahaan (PT) */}
                                             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
                                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4 pb-3 border-b border-slate-200">
@@ -2563,30 +2567,6 @@ export default function Index({
                                     Tutup
                                 </button>
                                 <div className="flex flex-col sm:flex-row gap-2">
-                                    {auth?.user?.id !== previewUser.id && (
-                                        <button
-                                            type="button"
-                                            disabled={togglingUserId === previewUser.id}
-                                            onClick={() => handleToggleStatus(previewUser, true)}
-                                            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
-                                                previewUser.is_active !== false
-                                                    ? 'bg-white hover:bg-amber-700 text-amber-700 hover:text-white border-amber-600 hover:border-amber-700'
-                                                    : 'bg-white hover:bg-emerald-700 text-emerald-700 hover:text-white border-emerald-600 hover:border-emerald-700'
-                                            }`}
-                                        >
-                                            {previewUser.is_active !== false ? (
-                                                <>
-                                                    <UserX className="w-4 h-4 shrink-0" />
-                                                    <span>{togglingUserId === previewUser.id ? 'Memproses...' : 'Nonaktifkan'}</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <UserCheck className="w-4 h-4 shrink-0" />
-                                                    <span>{togglingUserId === previewUser.id ? 'Memproses...' : 'Aktifkan'}</span>
-                                                </>
-                                            )}
-                                        </button>
-                                    )}
                                     <button
                                         type="button"
                                         onClick={() => {
