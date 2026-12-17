@@ -42,6 +42,14 @@ class UserController extends Controller
         } catch (\Throwable $e) {}
 
         try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('users') && !\Illuminate\Support\Facades\Schema::hasColumn('users', 'is_active')) {
+                \Illuminate\Support\Facades\Schema::table('users', function ($table) {
+                    $table->boolean('is_active')->default(true)->after('remember_token');
+                });
+            }
+        } catch (\Throwable $e) {}
+
+        try {
             $satpamRole = Role::firstOrCreate(['name' => 'SATPAM', 'guard_name' => 'web']);
             $satpamPermissions = ['view absensi', 'create absensi', 'view rekap absensi', 'view pengajuan absensi', 'create pengajuan absensi'];
             foreach ($satpamPermissions as $perm) {
@@ -136,6 +144,49 @@ class UserController extends Controller
         return redirect()->back()->with('success', "Saklar Unduh PDF untuk {$user->name} berhasil {$status}.");
     }
 
+    public function toggleStatus(Request $request, User $user)
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('users') && !\Illuminate\Support\Facades\Schema::hasColumn('users', 'is_active')) {
+                \Illuminate\Support\Facades\Schema::table('users', function ($table) {
+                    $table->boolean('is_active')->default(true)->after('remember_token');
+                });
+            }
+        } catch (\Throwable $e) {}
+
+        if ($request->user() && (int) $request->user()->id === (int) $user->id) {
+            return redirect()->back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+        }
+
+        $nextActive = ! (bool) ($user->is_active ?? true);
+        $user->is_active = $nextActive;
+        if (! $nextActive) {
+            $user->remember_token = null;
+        }
+        $user->save();
+
+        if (! $nextActive) {
+            $this->terminateUserSessions($user->id);
+        }
+
+        $message = $nextActive
+            ? "Akun {$user->name} berhasil diaktifkan kembali."
+            : "Akun {$user->name} berhasil dinonaktifkan.";
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    private function terminateUserSessions(int $userId): void
+    {
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+                \Illuminate\Support\Facades\DB::table('sessions')
+                    ->where('user_id', $userId)
+                    ->delete();
+            }
+        } catch (\Throwable $e) {}
+    }
+
     public function store(Request $request)
     {
         $nullableFields = [
@@ -228,6 +279,7 @@ class UserController extends Controller
             'tanpa_keterlambatan' => 'nullable|boolean',
             'tanpa_lembur' => 'nullable|boolean',
             'tanpa_potongan_bpjs' => 'nullable|boolean',
+            'is_active' => 'nullable|boolean',
         ]);
 
         $division = null;
@@ -271,6 +323,7 @@ class UserController extends Controller
             'bank_name' => $request->bank_name ?: null,
             'bank_account_number' => $request->bank_account_number ?: null,
             'preferences' => $request->preferences,
+            'is_active' => $request->has('is_active') ? (bool)$request->boolean('is_active') : true,
         ]);
 
         $user->assignRole($request->role);
@@ -376,6 +429,7 @@ class UserController extends Controller
             'tanpa_keterlambatan' => 'nullable|boolean',
             'tanpa_lembur' => 'nullable|boolean',
             'tanpa_potongan_bpjs' => 'nullable|boolean',
+            'is_active' => 'nullable|boolean',
         ]);
 
         PayrollController::ensurePayrollTablesStatic();
@@ -399,6 +453,17 @@ class UserController extends Controller
         }
         if ($request->has('tanpa_potongan_bpjs')) {
             $user->tanpa_potongan_bpjs = (bool)$request->boolean('tanpa_potongan_bpjs');
+        }
+
+        if ($request->has('is_active')) {
+            $requestedActive = (bool)$request->boolean('is_active');
+            if (!$requestedActive && $request->user() && (int) $request->user()->id === (int) $user->id) {
+                return redirect()->back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
+            }
+            $user->is_active = $requestedActive;
+            if (!$requestedActive) {
+                $user->remember_token = null;
+            }
         }
 
         if ($request->has('allowed_companies')) {
@@ -438,6 +503,10 @@ class UserController extends Controller
             $user->password = Hash::make($request->password);
         }
         $user->save();
+
+        if ($user->is_active === false) {
+            $this->terminateUserSessions($user->id);
+        }
 
         // Two-way sync: Sync gaji pokok, operasional, keterlambatan, and lembur to current month payroll if exists
         try {
@@ -491,8 +560,13 @@ class UserController extends Controller
         return redirect()->back()->with('success', 'Data pengguna berhasil diperbarui.');
     }
 
-    public function destroy(User $user)
+    public function destroy(Request $request, User $user)
     {
+        if ($request->user() && (int) $request->user()->id === (int) $user->id) {
+            return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        $this->terminateUserSessions($user->id);
         $user->delete();
         // Optionally remove user from all feature toggles
         return redirect()->back()->with('success', 'Pengguna berhasil dihapus.');
@@ -567,7 +641,7 @@ class UserController extends Controller
     public function exportPdf()
     {
         $items = \App\Models\User::with(['company', 'division'])->orderBy('name', 'asc')->get();
-        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi'];
+        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi', 'Status'];
         
         $companies = \App\Models\Company::all()->keyBy('id');
 
@@ -632,6 +706,7 @@ class UserController extends Controller
                 $rekeningInfo,
                 $masaKerja,
                 $divisionName,
+                ($item->is_active ?? true) ? 'Aktif' : 'Nonaktif',
             ];
         });
         
@@ -644,7 +719,7 @@ class UserController extends Controller
     public function exportExcel()
     {
         $items = \App\Models\User::with(['company', 'division'])->orderBy('name', 'asc')->get();
-        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi'];
+        $headings = ['No', 'Nama', 'Nama PT', 'Username', 'No. Rekening', 'Masa Kerja', 'Divisi', 'Status'];
         
         $companies = \App\Models\Company::all()->keyBy('id');
 
@@ -709,6 +784,7 @@ class UserController extends Controller
                 $rekeningInfo,
                 $masaKerja,
                 $divisionName,
+                ($item->is_active ?? true) ? 'Aktif' : 'Nonaktif',
             ];
         });
         

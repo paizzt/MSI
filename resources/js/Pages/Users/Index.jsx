@@ -1,7 +1,7 @@
 import ExportDropdown from '@/Components/ExportDropdown';
 import ClientPagination from '@/Components/ClientPagination';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     Users,
     Plus,
@@ -10,6 +10,8 @@ import {
     X,
     Lock,
     User,
+    UserX,
+    UserCheck,
     Briefcase,
     MapPin,
     Building,
@@ -174,7 +176,7 @@ const getInitials = (name = '') => {
 };
 
 const TAB_FIELD_MAP = {
-    akun: ['name', 'email', 'password', 'role', 'company_id', 'position_id', 'division_name', 'spreadsheet_sales_name', 'monthly_target', 'marketing_areas'],
+    akun: ['name', 'email', 'password', 'role', 'company_id', 'position_id', 'division_name', 'spreadsheet_sales_name', 'monthly_target', 'marketing_areas', 'is_active'],
     kepegawaian: ['nik', 'address', 'education', 'phone', 'emergency_contact', 'employee_id', 'start_date', 'employment_status', 'salary', 'operational_allowance', 'bank_name', 'bank_account_number', 'bpjs_kesehatan', 'bpjs_ketenagakerjaan', 'work_days_per_week'],
     akses: ['allowed_companies', 'feature_toggles', 'tanpa_keterlambatan', 'tanpa_lembur', 'tanpa_potongan_bpjs'],
     tampilan: ['preferences'],
@@ -224,6 +226,8 @@ export default function Index({
     const [searchUserTerm, setSearchUserTerm] = useState('');
     const [roleFilter, setRoleFilter] = useState('');
     const [companyFilter, setCompanyFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [togglingUserId, setTogglingUserId] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 50;
 
@@ -271,6 +275,7 @@ export default function Index({
         tanpa_keterlambatan: false,
         tanpa_lembur: false,
         tanpa_potongan_bpjs: false,
+        is_active: true,
         preferences: {
             bottom_nav: ['dashboard', 'absensi', 'marketing', 'izin'],
             dashboard: ['attendance', 'marketing', 'uc', 'bhp'],
@@ -325,6 +330,7 @@ export default function Index({
             tanpa_keterlambatan: false,
             tanpa_lembur: false,
             tanpa_potongan_bpjs: false,
+            is_active: true,
             preferences: {
                 bottom_nav: ['dashboard', 'absensi', 'marketing', 'izin'],
                 dashboard: ['attendance', 'marketing', 'uc', 'bhp'],
@@ -394,6 +400,7 @@ export default function Index({
             tanpa_keterlambatan: Boolean(user.tanpa_keterlambatan),
             tanpa_lembur: Boolean(user.tanpa_lembur),
             tanpa_potongan_bpjs: Boolean(user.tanpa_potongan_bpjs),
+            is_active: user.is_active !== false,
             preferences: user.preferences || {
                 bottom_nav: ['dashboard', 'absensi', 'marketing', 'izin'],
                 dashboard: ['attendance', 'marketing', 'uc', 'bhp'],
@@ -459,7 +466,7 @@ export default function Index({
             text: 'Akun ini akan dihapus secara permanen dan tidak dapat dikembalikan!',
             icon: 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#dc2626',
+            confirmButtonColor: '#9c1a1c',
             cancelButtonColor: '#6b7280',
             confirmButtonText: 'Ya, Hapus!',
             cancelButtonText: 'Batal',
@@ -469,6 +476,7 @@ export default function Index({
                 destroy(route('users.destroy', id), {
                     preserveScroll: true,
                     onSuccess: (page) => {
+                        if (page?.props?.flash?.error) return;
                         const successMsg = page?.props?.flash?.success || 'Pengguna berhasil dihapus.';
                         Swal.fire({
                             title: 'Berhasil!',
@@ -487,6 +495,63 @@ export default function Index({
                     },
                 });
             }
+        });
+    };
+
+    const handleToggleStatus = (user, closePreviewAfter = false) => {
+        if (!user || auth?.user?.id === user.id || togglingUserId === user.id) return;
+        const currentlyActive = user.is_active !== false;
+
+        Swal.fire({
+            title: currentlyActive ? 'Nonaktifkan Pengguna?' : 'Aktifkan Kembali Pengguna?',
+            text: currentlyActive
+                ? `Akun ${user.name} tidak akan bisa masuk ke sistem dan sesi login aktifnya akan langsung diakhiri.`
+                : `Akun ${user.name} akan diaktifkan kembali dan dapat masuk ke sistem seperti biasa.`,
+            icon: currentlyActive ? 'warning' : 'question',
+            showCancelButton: true,
+            confirmButtonColor: currentlyActive ? '#b45309' : '#1f6e43',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: currentlyActive ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan',
+            cancelButtonText: 'Batal',
+            customClass: { popup: 'rounded-2xl' },
+        }).then((result) => {
+            if (!result.isConfirmed) return;
+            setTogglingUserId(user.id);
+            router.post(
+                route('users.toggle-status', user.id),
+                {},
+                {
+                    preserveScroll: true,
+                    onSuccess: (page) => {
+                        if (page?.props?.flash?.error) return;
+                        if (closePreviewAfter) {
+                            setIsPreviewModalOpen(false);
+                        }
+                        const successMsg =
+                            page?.props?.flash?.success ||
+                            (currentlyActive
+                                ? `Akun ${user.name} berhasil dinonaktifkan.`
+                                : `Akun ${user.name} berhasil diaktifkan kembali.`);
+                        Swal.fire({
+                            title: 'Berhasil!',
+                            text: successMsg,
+                            icon: 'success',
+                            customClass: { popup: 'rounded-2xl' },
+                        });
+                    },
+                    onError: () => {
+                        Swal.fire({
+                            title: 'Gagal!',
+                            text: 'Gagal mengubah status akun pengguna.',
+                            icon: 'error',
+                            customClass: { popup: 'rounded-2xl' },
+                        });
+                    },
+                    onFinish: () => {
+                        setTogglingUserId(null);
+                    },
+                }
+            );
         });
     };
 
@@ -617,12 +682,24 @@ export default function Index({
         [companies]
     );
 
+    const statusFilterOptions = useMemo(
+        () => [
+            { value: '', label: 'Semua Status' },
+            { value: 'active', label: 'Aktif' },
+            { value: 'inactive', label: 'Nonaktif' },
+        ],
+        []
+    );
+
     const filteredUsers = useMemo(() => {
         const q = searchUserTerm.trim().toLowerCase();
         return users.filter((user) => {
             const roleName = user.roles && user.roles.length > 0 ? user.roles[0].name : '';
+            const isActive = user.is_active !== false;
             if (roleFilter && roleName !== roleFilter) return false;
             if (companyFilter && String(user.company_id || '') !== String(companyFilter)) return false;
+            if (statusFilter === 'active' && !isActive) return false;
+            if (statusFilter === 'inactive' && isActive) return false;
             if (!q) return true;
             return (
                 (user.name || '').toLowerCase().includes(q) ||
@@ -633,19 +710,20 @@ export default function Index({
                 (user.position?.name || '').toLowerCase().includes(q)
             );
         });
-    }, [users, searchUserTerm, roleFilter, companyFilter]);
+    }, [users, searchUserTerm, roleFilter, companyFilter, statusFilter]);
 
     const paginatedUsers = useMemo(
         () => filteredUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
         [filteredUsers, currentPage]
     );
 
-    const hasActiveFilter = Boolean(searchUserTerm || roleFilter || companyFilter);
+    const hasActiveFilter = Boolean(searchUserTerm || roleFilter || companyFilter || statusFilter);
 
     const resetListFilters = () => {
         setSearchUserTerm('');
         setRoleFilter('');
         setCompanyFilter('');
+        setStatusFilter('');
         setCurrentPage(1);
     };
 
@@ -730,8 +808,12 @@ export default function Index({
             );
         }).length;
         const withBankCount = users.filter((u) => Boolean(u.bank_account_number)).length;
+        const activeCount = users.filter((u) => u.is_active !== false).length;
+        const inactiveCount = users.length - activeCount;
         return {
             total: users.length,
+            active: activeCount,
+            inactive: inactiveCount,
             companies: companies.length,
             adminManager: adminManagerCount,
             withBank: withBankCount,
@@ -802,7 +884,9 @@ export default function Index({
                             <p className="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums leading-tight mt-0.5">
                                 {userStats.total}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">Akun terdaftar</p>
+                            <p className="text-[11px] text-slate-500 truncate tabular-nums">
+                                {userStats.active} aktif, {userStats.inactive} nonaktif
+                            </p>
                         </div>
                     </div>
 
@@ -855,13 +939,13 @@ export default function Index({
                     {/* Cool-Slate Filter Bar */}
                     <div className="px-4 sm:px-6 py-4 bg-slate-100 border-b border-slate-200 space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-                            <div className="sm:col-span-2 lg:col-span-6 relative min-w-0">
+                            <div className="sm:col-span-2 lg:col-span-4 relative min-w-0">
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">Cari Pengguna</label>
                                 <div className="relative">
                                     <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                                     <input
                                         type="text"
-                                        placeholder="Cari nama, email, role, divisi, atau PT..."
+                                        placeholder="Cari nama, username, role, divisi, atau PT..."
                                         value={searchUserTerm}
                                         onChange={(e) => {
                                             setSearchUserTerm(e.target.value);
@@ -885,7 +969,7 @@ export default function Index({
                                 </div>
                             </div>
 
-                            <div className="lg:col-span-3 relative z-20 min-w-0">
+                            <div className="lg:col-span-3 relative z-30 min-w-0">
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">Role</label>
                                 <CustomSelect
                                     value={roleFilter}
@@ -898,7 +982,7 @@ export default function Index({
                                 />
                             </div>
 
-                            <div className="lg:col-span-3 relative z-10 min-w-0">
+                            <div className="lg:col-span-3 relative z-20 min-w-0">
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">PT Utama</label>
                                 <CustomSelect
                                     value={companyFilter}
@@ -908,6 +992,19 @@ export default function Index({
                                     }}
                                     options={companyFilterOptions}
                                     icon={Building}
+                                />
+                            </div>
+
+                            <div className="sm:col-span-2 lg:col-span-2 relative z-10 min-w-0">
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                                <CustomSelect
+                                    value={statusFilter}
+                                    onChange={(val) => {
+                                        setStatusFilter(val);
+                                        setCurrentPage(1);
+                                    }}
+                                    options={statusFilterOptions}
+                                    icon={UserCheck}
                                 />
                             </div>
                         </div>
@@ -937,12 +1034,15 @@ export default function Index({
                                 const roleName = user.roles && user.roles.length > 0 ? user.roles[0].name : 'Tanpa Role';
                                 const ptAccess = getUserAllowedPtSummary(user);
                                 const isSuper = isSuperAdminRole(user);
-                                const avatarBg = getAvatarColor(user.name, isSuper);
+                                const isActive = user.is_active !== false;
+                                const avatarBg = isActive ? getAvatarColor(user.name, isSuper) : 'bg-slate-400';
 
                                 return (
                                     <div
                                         key={user.id}
-                                        className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+                                        className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${
+                                            isActive ? 'border-slate-200' : 'border-slate-300'
+                                        }`}
                                     >
                                         <div
                                             onClick={() => openPreviewModal(user)}
@@ -963,7 +1063,21 @@ export default function Index({
                                                             {roleName}
                                                         </span>
                                                     </div>
-                                                    <p className="text-xs text-slate-500 truncate mt-0.5">{user.email}</p>
+                                                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                                                        <p className="text-xs text-slate-600 truncate">{user.email}</p>
+                                                        <span
+                                                            className={`shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold ${
+                                                                isActive ? 'text-emerald-700' : 'text-red-700'
+                                                            }`}
+                                                        >
+                                                            <span
+                                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                                    isActive ? 'bg-emerald-600' : 'bg-red-600'
+                                                                }`}
+                                                            />
+                                                            {isActive ? 'Aktif' : 'Nonaktif'}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -994,40 +1108,67 @@ export default function Index({
                                             </div>
                                         </div>
 
-                                        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => openPreviewModal(user)}
-                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 min-h-[38px] bg-white hover:bg-slate-800 hover:text-white text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                            >
-                                                <Eye className="w-3.5 h-3.5 shrink-0" />
-                                                <span>Detail</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => openBarcodeModal(user)}
-                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 min-h-[38px] bg-white hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-emerald-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                            >
-                                                <QrCode className="w-3.5 h-3.5 shrink-0" />
-                                                <span>QR</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => openEditModal(user)}
-                                                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 min-h-[38px] bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm"
-                                            >
-                                                <Edit className="w-3.5 h-3.5 shrink-0" />
-                                                <span>Edit</span>
-                                            </button>
-                                            {auth?.user?.id !== user.id && (
+                                        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 space-y-2">
+                                            <div className="grid grid-cols-3 gap-2">
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleDelete(user.id)}
-                                                    className="inline-flex items-center justify-center px-3 py-2 min-h-[38px] bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-red-600 border border-red-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                                                    title="Hapus"
+                                                    onClick={() => openPreviewModal(user)}
+                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-slate-800 hover:text-white text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                                                 >
-                                                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                                    <Eye className="w-4 h-4 shrink-0" />
+                                                    <span>Detail</span>
                                                 </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openBarcodeModal(user)}
+                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-white hover:bg-emerald-700 hover:text-white hover:border-emerald-700 text-emerald-700 border border-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                                                >
+                                                    <QrCode className="w-4 h-4 shrink-0" />
+                                                    <span>QR</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openEditModal(user)}
+                                                    className="inline-flex items-center justify-center gap-1.5 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white border border-blue-600 rounded-xl text-xs font-semibold transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+                                                >
+                                                    <Edit className="w-4 h-4 shrink-0" />
+                                                    <span>Edit</span>
+                                                </button>
+                                            </div>
+                                            {auth?.user?.id !== user.id && (
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        disabled={togglingUserId === user.id}
+                                                        onClick={() => handleToggleStatus(user)}
+                                                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                                                            isActive
+                                                                ? 'bg-white hover:bg-amber-700 hover:text-white hover:border-amber-700 text-amber-700 border-amber-600'
+                                                                : 'bg-white hover:bg-emerald-700 hover:text-white hover:border-emerald-700 text-emerald-700 border-emerald-600'
+                                                        }`}
+                                                    >
+                                                        {isActive ? (
+                                                            <>
+                                                                <UserX className="w-4 h-4 shrink-0" />
+                                                                <span>{togglingUserId === user.id ? 'Memproses...' : 'Nonaktifkan'}</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <UserCheck className="w-4 h-4 shrink-0" />
+                                                                <span>{togglingUserId === user.id ? 'Memproses...' : 'Aktifkan'}</span>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDelete(user.id)}
+                                                        className="inline-flex items-center justify-center px-3.5 py-2.5 min-w-[44px] min-h-[44px] bg-white hover:bg-red-600 hover:text-white hover:border-red-600 text-red-600 border border-red-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                                                        title="Hapus Pengguna"
+                                                        aria-label={`Hapus ${user.name}`}
+                                                    >
+                                                        <Trash2 className="w-4 h-4 shrink-0" />
+                                                    </button>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
@@ -1052,6 +1193,7 @@ export default function Index({
                                     <th className="px-4 py-3.5 font-semibold">Role</th>
                                     <th className="px-4 py-3.5 font-semibold">Jabatan &amp; Divisi</th>
                                     <th className="px-4 py-3.5 font-semibold">Rekening</th>
+                                    <th className="px-4 py-3.5 font-semibold">Status</th>
                                     <th className="px-5 py-3.5 font-semibold text-right">Aksi</th>
                                 </tr>
                             </thead>
@@ -1060,13 +1202,14 @@ export default function Index({
                                     const roleName = user.roles && user.roles.length > 0 ? user.roles[0].name : '-';
                                     const ptAccess = getUserAllowedPtSummary(user);
                                     const isSuper = isSuperAdminRole(user);
-                                    const avatarBg = getAvatarColor(user.name, isSuper);
+                                    const isActive = user.is_active !== false;
+                                    const avatarBg = isActive ? getAvatarColor(user.name, isSuper) : 'bg-slate-400';
 
                                     return (
                                         <tr
                                             key={user.id}
                                             onClick={() => openPreviewModal(user)}
-                                            className="odd:bg-white even:bg-slate-50 hover:bg-blue-50 transition-colors cursor-pointer"
+                                            className="odd:bg-white even:bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer"
                                         >
                                             <td className="px-5 py-3.5">
                                                 <div className="flex items-center gap-3 min-w-0">
@@ -1131,6 +1274,20 @@ export default function Index({
                                                     <span className="text-slate-500 text-xs">-</span>
                                                 )}
                                             </td>
+                                            <td className="px-4 py-3.5 whitespace-nowrap">
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                                                        isActive ? 'text-emerald-700' : 'text-red-700'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className={`w-2 h-2 rounded-full shrink-0 ${
+                                                            isActive ? 'bg-emerald-600' : 'bg-red-600'
+                                                        }`}
+                                                    />
+                                                    <span>{isActive ? 'Aktif' : 'Nonaktif'}</span>
+                                                </span>
+                                            </td>
                                             <td className="px-5 py-3.5 text-right whitespace-nowrap">
                                                 <div
                                                     className="inline-flex items-center justify-end gap-1.5"
@@ -1139,37 +1296,65 @@ export default function Index({
                                                     <button
                                                         type="button"
                                                         onClick={() => openPreviewModal(user)}
-                                                        className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-slate-800 text-slate-600 hover:text-white border border-slate-300 hover:border-slate-800 rounded-xl transition-colors cursor-pointer"
+                                                        className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-slate-800 text-slate-600 hover:text-white border border-slate-300 hover:border-slate-800 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                                                         title="Lihat Detail"
+                                                        aria-label={`Lihat detail ${user.name}`}
                                                     >
                                                         <Eye className="w-4 h-4" />
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => openBarcodeModal(user)}
-                                                        className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-slate-300 hover:border-emerald-600 rounded-xl transition-colors cursor-pointer"
+                                                        className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-emerald-700 text-emerald-700 hover:text-white border border-slate-300 hover:border-emerald-700 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                                                         title="Unduh Barcode (Tanda Tangan)"
+                                                        aria-label={`Unduh barcode ${user.name}`}
                                                     >
                                                         <QrCode className="w-4 h-4" />
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() => openEditModal(user)}
-                                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+                                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[34px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
                                                         title="Edit Pengguna"
                                                     >
                                                         <Edit className="w-3.5 h-3.5" />
                                                         <span>Edit</span>
                                                     </button>
                                                     {auth?.user?.id !== user.id && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDelete(user.id)}
-                                                            className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-red-600 text-red-600 hover:text-white border border-red-300 hover:border-red-600 rounded-xl transition-colors cursor-pointer"
-                                                            title="Hapus Pengguna"
-                                                        >
-                                                            <Trash2 className="w-4 h-4" />
-                                                        </button>
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                disabled={togglingUserId === user.id}
+                                                                onClick={() => handleToggleStatus(user)}
+                                                                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                                                                    isActive
+                                                                        ? 'bg-white hover:bg-amber-700 text-amber-700 hover:text-white border-amber-600 hover:border-amber-700'
+                                                                        : 'bg-white hover:bg-emerald-700 text-emerald-700 hover:text-white border-emerald-600 hover:border-emerald-700'
+                                                                }`}
+                                                                title={isActive ? 'Nonaktifkan Pengguna' : 'Aktifkan Pengguna'}
+                                                            >
+                                                                {isActive ? (
+                                                                    <>
+                                                                        <UserX className="w-3.5 h-3.5 shrink-0" />
+                                                                        <span>{togglingUserId === user.id ? '...' : 'Nonaktifkan'}</span>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                                                                        <span>{togglingUserId === user.id ? '...' : 'Aktifkan'}</span>
+                                                                    </>
+                                                                )}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDelete(user.id)}
+                                                                className="inline-flex items-center justify-center p-2 min-w-[34px] min-h-[34px] bg-white hover:bg-red-600 text-red-600 hover:text-white border border-red-300 hover:border-red-600 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                                                                title="Hapus Pengguna"
+                                                                aria-label={`Hapus ${user.name}`}
+                                                            >
+                                                                <Trash2 className="w-4 h-4" />
+                                                            </button>
+                                                        </>
                                                     )}
                                                 </div>
                                             </td>
@@ -1178,7 +1363,7 @@ export default function Index({
                                 })}
                                 {filteredUsers.length === 0 && (
                                     <tr>
-                                        <td colSpan="6" className="px-6 py-12 text-center text-slate-500 text-sm bg-white">
+                                        <td colSpan="7" className="px-6 py-12 text-center text-slate-500 text-sm bg-white">
                                             {hasActiveFilter
                                                 ? 'Tidak ada pengguna yang cocok dengan pencarian atau filter.'
                                                 : 'Belum ada pengguna terdaftar.'}
@@ -1352,6 +1537,36 @@ export default function Index({
                                                         Perusahaan utama tempat pengguna bertugas.
                                                     </p>
                                                 </div>
+                                                {isEditMode && auth?.user?.id !== editingUser?.id && (
+                                                    <div className="pt-2 border-t border-slate-200">
+                                                        <InputLabel value="Status Akun" className="mb-1.5" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setData('is_active', !data.is_active)}
+                                                            className={`w-full flex items-center justify-between gap-3 p-3 min-h-[48px] rounded-xl border text-left transition-colors cursor-pointer ${
+                                                                data.is_active
+                                                                    ? 'bg-white border-blue-600 ring-1 ring-blue-600 text-slate-900'
+                                                                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-white'
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <span
+                                                                    className={`block text-xs sm:text-sm font-semibold ${
+                                                                        data.is_active ? 'text-emerald-700' : 'text-red-700'
+                                                                    }`}
+                                                                >
+                                                                    {data.is_active ? 'Aktif' : 'Nonaktif'}
+                                                                </span>
+                                                                <span className="block text-xs text-slate-600">
+                                                                    {data.is_active
+                                                                        ? 'Pengguna dapat login ke aplikasi.'
+                                                                        : 'Akses login diblokir sementara.'}
+                                                                </span>
+                                                            </div>
+                                                            <SolidSwitch checked={data.is_active} />
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             {/* Pekerjaan & Akses */}
@@ -2103,6 +2318,24 @@ export default function Index({
                                         </h4>
 
                                         <div>
+                                            <p className="text-xs text-gray-500 font-medium">Status Akun</p>
+                                            <span
+                                                className={`inline-flex items-center gap-2 text-sm font-semibold mt-0.5 ${
+                                                    previewUser.is_active !== false ? 'text-emerald-700' : 'text-red-700'
+                                                }`}
+                                            >
+                                                <span
+                                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                                        previewUser.is_active !== false ? 'bg-emerald-600' : 'bg-red-600'
+                                                    }`}
+                                                />
+                                                {previewUser.is_active !== false
+                                                    ? 'Aktif (Dapat masuk ke sistem)'
+                                                    : 'Nonaktif (Akses login diblokir)'}
+                                            </span>
+                                        </div>
+
+                                        <div>
                                             <p className="text-xs text-gray-500 font-medium">Perusahaan (PT) Utama</p>
                                             <p className="font-semibold text-sm text-gray-900 mt-0.5">
                                                 {previewUser.company?.name || '-'}
@@ -2330,6 +2563,30 @@ export default function Index({
                                     Tutup
                                 </button>
                                 <div className="flex flex-col sm:flex-row gap-2">
+                                    {auth?.user?.id !== previewUser.id && (
+                                        <button
+                                            type="button"
+                                            disabled={togglingUserId === previewUser.id}
+                                            onClick={() => handleToggleStatus(previewUser, true)}
+                                            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                                previewUser.is_active !== false
+                                                    ? 'bg-white hover:bg-amber-700 text-amber-700 hover:text-white border-amber-600 hover:border-amber-700'
+                                                    : 'bg-white hover:bg-emerald-700 text-emerald-700 hover:text-white border-emerald-600 hover:border-emerald-700'
+                                            }`}
+                                        >
+                                            {previewUser.is_active !== false ? (
+                                                <>
+                                                    <UserX className="w-4 h-4 shrink-0" />
+                                                    <span>{togglingUserId === previewUser.id ? 'Memproses...' : 'Nonaktifkan'}</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <UserCheck className="w-4 h-4 shrink-0" />
+                                                    <span>{togglingUserId === previewUser.id ? 'Memproses...' : 'Aktifkan'}</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -2337,7 +2594,7 @@ export default function Index({
                                             setIsPreviewModalOpen(false);
                                             openBarcodeModal(u);
                                         }}
-                                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors"
+                                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                                     >
                                         <QrCode className="w-4 h-4" /> Unduh Barcode
                                     </button>
@@ -2348,7 +2605,7 @@ export default function Index({
                                             setIsPreviewModalOpen(false);
                                             openEditModal(u);
                                         }}
-                                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors"
+                                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                                     >
                                         <Edit className="w-4 h-4" /> Edit Pengguna
                                     </button>

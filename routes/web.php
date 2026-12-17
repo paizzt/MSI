@@ -270,6 +270,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['can:view users'])->group(function() {
         // Kelola Pengguna
         Route::post('/users/{user}/toggle-pdf', [UserController::class, 'togglePdf'])->name('users.toggle-pdf');
+        Route::post('/users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
         Route::resource('users', UserController::class)->only(['index', 'store', 'update', 'destroy']);
     });
 
