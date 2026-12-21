@@ -182,7 +182,7 @@ export default function Index({
                                     Belum Approve
                                 </span>
                                 <span className="text-xl sm:text-2xl font-black text-slate-900 block mt-0.5">
-                                    {summary?.pending || 0}
+                                    {summary?.active_pending ?? summary?.pending ?? 0}
                                 </span>
                             </div>
                             <div className="min-w-0 border-l border-slate-200 pl-4 sm:pl-8 text-right sm:text-left">
@@ -190,7 +190,7 @@ export default function Index({
                                     Total Approve
                                 </span>
                                 <span className="text-base sm:text-2xl font-black text-blue-700 block mt-0.5 break-words">
-                                    {formatRupiah(summary?.approved_amount || 0)}
+                                    {formatRupiah(summary?.active_approved_amount ?? summary?.approved_amount ?? 0)}
                                 </span>
                             </div>
                         </div>

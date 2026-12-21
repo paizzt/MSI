@@ -1403,6 +1403,36 @@ class DireksiRequestController extends Controller
             $listQuery->whereYear('budget_date', (int) $year)->whereMonth('budget_date', (int) $mon);
         }
 
+        // Summary metrics scoped strictly to the currently active tab & filters
+        $activeSummaryRows = (clone $listQuery)
+            ->without(['requester', 'division', 'approver'])
+            ->get([
+                'id',
+                'status',
+                'current_balance',
+                'grand_total',
+                'trading_cash_items',
+                'supplier_debt_items',
+                'expedition_debt_items',
+                'operational_groups',
+                'cn_items',
+                'pabrikan_items',
+            ]);
+        $activePendingCount = 0;
+        $activeSubmittedAmount = 0.0;
+        $activeApprovedAmount = 0.0;
+        foreach ($activeSummaryRows as $row) {
+            $m = $row->computeMetrics();
+            $activeSubmittedAmount += $m['submitted_grand_total'];
+            $activeApprovedAmount += $m['approved_grand_total'];
+            if (!in_array($m['derived_status'], ['approved', 'partial'], true)) {
+                $activePendingCount++;
+            }
+        }
+        $summary['active_pending'] = $activePendingCount;
+        $summary['active_submitted_amount'] = round($activeSubmittedAmount, 2);
+        $summary['active_approved_amount'] = round($activeApprovedAmount, 2);
+
         $requests = $listQuery->paginate(15)->withQueryString();
 
         $companyNames = [];
