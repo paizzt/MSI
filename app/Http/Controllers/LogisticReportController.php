@@ -9,11 +9,14 @@ use App\Models\LogisticReport;
 use App\Models\Outlet;
 use App\Models\OutletMapping;
 use App\Models\User;
+use App\Models\WarehouseStock;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
@@ -567,13 +570,37 @@ class LogisticReportController extends Controller
         ];
     }
 
+    public static function ensureStockLinkColumns(): void
+    {
+        try {
+            if (Schema::hasTable('logistic_reports')) {
+                $missingStockId = !Schema::hasColumn('logistic_reports', 'warehouse_stock_id');
+                $missingDeducted = !Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
+                if ($missingStockId || $missingDeducted) {
+                    Schema::table('logistic_reports', function (Blueprint $table) use ($missingStockId, $missingDeducted) {
+                        if ($missingStockId) {
+                            $table->unsignedBigInteger('warehouse_stock_id')->nullable()->after('nama_produk')->index();
+                        }
+                        if ($missingDeducted) {
+                            $table->integer('stock_deducted_qty')->default(0)->after('warehouse_stock_id');
+                        }
+                    });
+                }
+            }
+        } catch (\Throwable $e) {
+            // Best-effort schema guard for shared hosting
+        }
+    }
+
     public function index(Request $request)
     {
+        self::ensureStockLinkColumns();
+
         $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
         $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
 
         $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
-        $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
+        $items = $query->with(['company', 'outlet', 'warehouseStock'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 
         // Annual collection (same filters except bulan) for Penjualan Tahunan KPI
@@ -658,11 +685,16 @@ class LogisticReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => $request->query()]
         );
 
+        $warehouseStocks = Schema::hasTable('warehouse_stocks')
+            ? WarehouseStock::orderBy('name')->get(['id', 'name', 'code', 'category', 'quantity', 'unit', 'price'])
+            : collect([]);
+
         return Inertia::render('LogisticReports/Index', [
             'items' => $paginatedItems,
             'sales' => $sales,
             'outlets' => $outlets,
             'companies' => $companies,
+            'warehouseStocks' => $warehouseStocks,
             'availableYears' => $availableYears,
             'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'outlet_id', 'nama_sales', 'search']),
             'summary' => $summary,
@@ -717,6 +749,8 @@ class LogisticReportController extends Controller
 
     public function store(Request $request)
     {
+        self::ensureStockLinkColumns();
+
         $normalizedMerge = [];
         foreach (['hna', 'subtotal', 'ppn'] as $numField) {
             if ($request->has($numField) && $request->input($numField) !== null && $request->input($numField) !== '') {
@@ -725,6 +759,9 @@ class LogisticReportController extends Controller
         }
         if ($request->has('qty') && $request->input('qty') !== null) {
             $normalizedMerge['qty'] = trim((string) $request->input('qty'));
+        }
+        if ($request->has('warehouse_stock_id') && trim((string) $request->input('warehouse_stock_id')) === '') {
+            $normalizedMerge['warehouse_stock_id'] = null;
         }
         if (!empty($normalizedMerge)) {
             $request->merge($normalizedMerge);
@@ -740,6 +777,7 @@ class LogisticReportController extends Controller
             'id_paket' => 'nullable|string',
             'brand' => 'nullable|string',
             'nama_produk' => 'nullable|string',
+            'warehouse_stock_id' => 'nullable|exists:warehouse_stocks,id',
             'qty' => 'nullable|string',
             'satuan' => 'nullable|string',
             'hna' => 'nullable|numeric',
@@ -749,6 +787,7 @@ class LogisticReportController extends Controller
         ]);
 
         $qty = $this->parseFlexibleNumber($validated['qty'] ?? 0);
+        $qtyInt = max(0, (int) round($qty));
         $hna = $this->parseFlexibleNumber($validated['hna'] ?? 0);
         $validated['hna'] = round($hna, 2);
         $validated['subtotal'] = round($qty * $hna, 2);
@@ -769,19 +808,97 @@ class LogisticReportController extends Controller
         }
         unset($validated['outlet_name']);
 
-        if ($request->id) {
-            LogisticReport::findOrFail($request->id)->update($validated);
-        } else {
-            LogisticReport::create($validated);
-        }
+        $hasStockCols = Schema::hasColumn('logistic_reports', 'warehouse_stock_id')
+            && Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
+        $stockDeductedMessage = '';
 
-        return redirect()->back()->with('success', 'Data berhasil disimpan.');
+        DB::transaction(function () use ($request, &$validated, $qtyInt, $hasStockCols, &$stockDeductedMessage) {
+            $existing = null;
+            if ($request->id) {
+                $existing = LogisticReport::where('id', $request->id)->lockForUpdate()->firstOrFail();
+
+                // Restore previously deducted stock before re-applying
+                if ($hasStockCols && $existing->warehouse_stock_id && (int) $existing->stock_deducted_qty > 0) {
+                    $oldStock = WarehouseStock::where('id', $existing->warehouse_stock_id)->lockForUpdate()->first();
+                    if ($oldStock) {
+                        $oldStock->quantity = max(0, (int) $oldStock->quantity) + (int) $existing->stock_deducted_qty;
+                        $oldStock->save();
+                    }
+                }
+            }
+
+            // Resolve warehouse stock either by explicit selection or exact case-insensitive product name match
+            $targetStock = null;
+            if ($hasStockCols && Schema::hasTable('warehouse_stocks')) {
+                if (!empty($validated['warehouse_stock_id'])) {
+                    $targetStock = WarehouseStock::where('id', $validated['warehouse_stock_id'])->lockForUpdate()->first();
+                } elseif (!empty($validated['nama_produk'])) {
+                    $prodNorm = mb_strtolower(trim((string) $validated['nama_produk']));
+                    if ($prodNorm !== '') {
+                        $targetStock = WarehouseStock::whereRaw('LOWER(TRIM(name)) = ?', [$prodNorm])
+                            ->lockForUpdate()
+                            ->first();
+                    }
+                }
+            }
+
+            if ($hasStockCols) {
+                if ($targetStock) {
+                    $before = max(0, (int) $targetStock->quantity);
+                    $after = max(0, $before - $qtyInt);
+                    $actualDeducted = $before - $after;
+
+                    if ($actualDeducted > 0) {
+                        $targetStock->quantity = $after;
+                        $targetStock->save();
+                        $stockDeductedMessage = " Stok gudang {$targetStock->name} otomatis berkurang {$actualDeducted}.";
+                    }
+
+                    $validated['warehouse_stock_id'] = $targetStock->id;
+                    $validated['stock_deducted_qty'] = $actualDeducted;
+                } else {
+                    $validated['warehouse_stock_id'] = null;
+                    $validated['stock_deducted_qty'] = 0;
+                }
+            } else {
+                unset($validated['warehouse_stock_id'], $validated['stock_deducted_qty']);
+            }
+
+            if ($existing) {
+                $existing->update($validated);
+            } else {
+                LogisticReport::create($validated);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Data penjualan berhasil disimpan.' . $stockDeductedMessage);
     }
 
     public function destroy($id)
     {
-        LogisticReport::destroy($id);
-        return redirect()->back()->with('success', 'Data berhasil dihapus.');
+        self::ensureStockLinkColumns();
+
+        $hasStockCols = Schema::hasColumn('logistic_reports', 'warehouse_stock_id')
+            && Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
+
+        DB::transaction(function () use ($id, $hasStockCols) {
+            $existing = LogisticReport::where('id', $id)->lockForUpdate()->first();
+            if (!$existing) {
+                return;
+            }
+
+            if ($hasStockCols && $existing->warehouse_stock_id && (int) $existing->stock_deducted_qty > 0) {
+                $stock = WarehouseStock::where('id', $existing->warehouse_stock_id)->lockForUpdate()->first();
+                if ($stock) {
+                    $stock->quantity = max(0, (int) $stock->quantity) + (int) $existing->stock_deducted_qty;
+                    $stock->save();
+                }
+            }
+
+            $existing->delete();
+        });
+
+        return redirect()->back()->with('success', 'Data penjualan berhasil dihapus.');
     }
 
     public function exportPdf(Request $request)
@@ -883,7 +1000,7 @@ class LogisticReportController extends Controller
             ->map(fn ($ptItems) => $ptItems->sum('total'));
 
         $pdf = Pdf::loadView('pdf.generic_table', [
-            'title' => 'Laporan Logistik',
+            'title' => 'Penjualan',
             'headings' => $headings,
             'rows' => $rows,
             'summary' => $summary,
@@ -894,7 +1011,7 @@ class LogisticReportController extends Controller
             request()->query('orientation', 'landscape')
         );
 
-        return request()->has('preview') ? $pdf->stream('Laporan_Logistik.pdf') : $pdf->download('Laporan_Logistik.pdf');
+        return request()->has('preview') ? $pdf->stream('Penjualan.pdf') : $pdf->download('Penjualan.pdf');
     }
 
     public function exportExcel(Request $request)
@@ -944,6 +1061,6 @@ class LogisticReportController extends Controller
 
         return request()->has('preview')
             ? response(\App\Helpers\ExcelPreviewHelper::render(new GenericExport($rows, $headings)))->header('Content-Type', 'text/html')
-            : Excel::download(new GenericExport($rows, $headings), 'Laporan_Logistik.xlsx');
+            : Excel::download(new GenericExport($rows, $headings), 'Penjualan.xlsx');
     }
 }

@@ -21,4 +21,9 @@ class LogisticReport extends Model
     {
         return $this->belongsTo(Company::class);
     }
+
+    public function warehouseStock()
+    {
+        return $this->belongsTo(WarehouseStock::class);
+    }
 }

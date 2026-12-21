@@ -140,6 +140,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Added Export Routes
     Route::middleware(['can.pdf'])->group(function () {
         Route::get('/warehouse-stocks-export-pdf', [\App\Http\Controllers\WarehouseStockController::class, 'exportPdf'])->name('warehouse-stocks.export.pdf');
+        Route::get('/warehouse-stock-ins-export-pdf', [\App\Http\Controllers\WarehouseStockInController::class, 'exportPdf'])->name('warehouse-stock-ins.export.pdf');
         Route::get('/logistic-reports-export-pdf', [\App\Http\Controllers\LogisticReportController::class, 'exportPdf'])->name('logistic-reports.export.pdf');
         Route::get('/purchase-orders-export-pdf', [\App\Http\Controllers\PurchaseOrderController::class, 'exportPdf'])->name('purchase-orders.export.pdf');
         Route::get('/receivables-export-pdf', [\App\Http\Controllers\ReceivableController::class, 'exportPdf'])->name('receivables.export.pdf');
@@ -156,6 +157,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     Route::get('/warehouse-stocks-export-excel', [\App\Http\Controllers\WarehouseStockController::class, 'exportExcel'])->name('warehouse-stocks.export.excel');
+    Route::get('/warehouse-stock-ins-export-excel', [\App\Http\Controllers\WarehouseStockInController::class, 'exportExcel'])->name('warehouse-stock-ins.export.excel');
     Route::get('/logistic-reports-export-excel', [\App\Http\Controllers\LogisticReportController::class, 'exportExcel'])->name('logistic-reports.export.excel');
     Route::get('/purchase-orders-export-excel', [\App\Http\Controllers\PurchaseOrderController::class, 'exportExcel'])->name('purchase-orders.export.excel');
     Route::get('/receivables-export-excel', [\App\Http\Controllers\ReceivableController::class, 'exportExcel'])->name('receivables.export.excel');
@@ -316,9 +318,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('item-requirements/export/pdf', [\App\Http\Controllers\ItemRequirementController::class, 'exportPdf'])->name('item-requirements.export.pdf')->middleware('can.pdf');
         Route::get('item-requirements/export/excel', [\App\Http\Controllers\ItemRequirementController::class, 'exportExcel'])->name('item-requirements.export.excel');
 
-        // Warehouse Stocks
+        // Warehouse Stocks & Stock Ins (Barang Masuk)
         Route::post('warehouse-stocks/toggle-share', [\App\Http\Controllers\WarehouseStockController::class, 'toggleShare'])->name('warehouse-stocks.toggleShare');
         Route::resource('warehouse-stocks', \App\Http\Controllers\WarehouseStockController::class)->except(['show', 'create', 'edit']);
+        Route::resource('warehouse-stock-ins', \App\Http\Controllers\WarehouseStockInController::class)->only(['index', 'store', 'update', 'destroy']);
 
         // Pemetaan Outlet
         Route::get('/mappings', [\App\Http\Controllers\MappingController::class, 'index'])->name('mappings.index');

@@ -56,7 +56,8 @@ const MENU_PREFERENCE_OPTIONS = [
     { key: 'Data Hutang', label: 'Data Hutang' },
     { key: 'Data Piutang', label: 'Data Piutang' },
     { key: 'Persetujuan Pembayaran', label: 'Persetujuan Pembayaran' },
-    { key: 'Laporan Logistik', label: 'Laporan Logistik' },
+    { key: 'Penjualan', label: 'Penjualan' },
+    { key: 'Barang Masuk', label: 'Barang Masuk' },
     { key: 'Surat Pesanan', label: 'Surat Pesanan' },
     { key: 'Data Penyedia', label: 'Data Penyedia' },
     { key: 'Data Produk', label: 'Data Produk' },
@@ -119,12 +120,13 @@ const FEATURE_GROUPS = {
         { label: 'Riwayat Pengajuan', db: 'Riwayat Pengajuan Direksi' },
     ],
     Logistik: [
-        { label: 'Laporan Logistik', db: 'Laporan Logistik' },
+        { label: 'Penjualan', db: 'Laporan Logistik' },
+        { label: 'Barang Masuk', db: 'Barang Masuk' },
+        { label: 'Stok Gudang', db: 'Stok Gudang' },
         { label: 'Surat Pesanan', db: 'Surat Pesanan' },
         { label: 'Data Penyedia', db: 'Data Penyedia' },
         { label: 'Data Produk', db: 'Data Produk' },
         { label: 'Kebutuhan Barang', db: 'Kebutuhan Barang' },
-        { label: 'Stok Gudang', db: 'Stok Gudang' },
         { label: 'Data Outlet', db: 'Data Outlet' },
         { label: 'Pemetaan Outlet', db: 'Pemetaan Outlet' },
     ],
@@ -2135,7 +2137,8 @@ export default function Index({
                                                             (opt.key === 'Dashboard' && data.preferences?.bottom_nav?.includes('dashboard')) ||
                                                             (opt.key === 'Ambil Absensi' && data.preferences?.bottom_nav?.includes('absensi')) ||
                                                             (opt.key === 'Form Marketing' && data.preferences?.bottom_nav?.includes('marketing')) ||
-                                                            (opt.key === 'Izin/Sakit' && data.preferences?.bottom_nav?.includes('izin'));
+                                                            (opt.key === 'Izin/Sakit' && data.preferences?.bottom_nav?.includes('izin')) ||
+                                                            (opt.key === 'Penjualan' && data.preferences?.bottom_nav?.includes('Laporan Logistik'));
 
                                                         const isDisabled = !isChecked && bottomNavCount >= 4;
 
@@ -2159,11 +2162,12 @@ export default function Index({
                                                                         const current = data.preferences?.bottom_nav || [];
                                                                         const currentClean = current.filter(
                                                                             (k) =>
-                                                                                !['dashboard', 'absensi', 'marketing', 'izin'].includes(k) ||
+                                                                                !['dashboard', 'absensi', 'marketing', 'izin', 'Laporan Logistik'].includes(k) ||
                                                                                 (k === 'dashboard' && opt.key !== 'Dashboard') ||
                                                                                 (k === 'absensi' && opt.key !== 'Ambil Absensi') ||
                                                                                 (k === 'marketing' && opt.key !== 'Form Marketing') ||
-                                                                                (k === 'izin' && opt.key !== 'Izin/Sakit')
+                                                                                (k === 'izin' && opt.key !== 'Izin/Sakit') ||
+                                                                                (k === 'Laporan Logistik' && opt.key !== 'Penjualan')
                                                                         );
                                                                         const updated = e.target.checked
                                                                             ? [...currentClean, opt.key]
@@ -2196,7 +2200,8 @@ export default function Index({
                                                             (opt.key === 'Ambil Absensi' && data.preferences?.dashboard?.includes('attendance')) ||
                                                             (opt.key === 'Form Marketing' && data.preferences?.dashboard?.includes('marketing')) ||
                                                             (opt.key === 'Form UC' && data.preferences?.dashboard?.includes('uc')) ||
-                                                            (opt.key === 'Input BHP' && data.preferences?.dashboard?.includes('bhp'));
+                                                            (opt.key === 'Input BHP' && data.preferences?.dashboard?.includes('bhp')) ||
+                                                            (opt.key === 'Penjualan' && data.preferences?.dashboard?.includes('Laporan Logistik'));
 
                                                         const isDisabled = !isChecked && dashboardWidgetCount >= 10;
 
@@ -2220,11 +2225,12 @@ export default function Index({
                                                                         const current = data.preferences?.dashboard || [];
                                                                         const currentClean = current.filter(
                                                                             (k) =>
-                                                                                !['attendance', 'marketing', 'uc', 'bhp'].includes(k) ||
+                                                                                !['attendance', 'marketing', 'uc', 'bhp', 'Laporan Logistik'].includes(k) ||
                                                                                 (k === 'attendance' && opt.key !== 'Ambil Absensi') ||
                                                                                 (k === 'marketing' && opt.key !== 'Form Marketing') ||
                                                                                 (k === 'uc' && opt.key !== 'Form UC') ||
-                                                                                (k === 'bhp' && opt.key !== 'Input BHP')
+                                                                                (k === 'bhp' && opt.key !== 'Input BHP') ||
+                                                                                (k === 'Laporan Logistik' && opt.key !== 'Penjualan')
                                                                         );
                                                                         const updated = e.target.checked
                                                                             ? [...currentClean, opt.key]

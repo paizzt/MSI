@@ -1,5 +1,5 @@
 import ExportDropdown from '@/Components/ExportDropdown';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, useForm, router, Link } from '@inertiajs/react';
 import {
@@ -245,6 +245,7 @@ export default function Index({
     sales = [],
     outlets = [],
     companies = [],
+    warehouseStocks = [],
     availableYears = [],
     filters = {},
     summary = {},
@@ -384,6 +385,7 @@ export default function Index({
         no_faktur: '',
         id_paket: '',
         brand: '',
+        warehouse_stock_id: '',
         nama_produk: '',
         qty: '',
         satuan: '',
@@ -438,6 +440,7 @@ export default function Index({
                 no_faktur: item.no_faktur || '',
                 id_paket: item.id_paket || '',
                 brand: item.brand || '',
+                warehouse_stock_id: item.warehouse_stock_id ? String(item.warehouse_stock_id) : '',
                 nama_produk: item.nama_produk || '',
                 qty: item.qty !== null && item.qty !== undefined ? String(item.qty) : '',
                 satuan: item.satuan || '',
@@ -470,6 +473,85 @@ export default function Index({
         setEditingItem(null);
     };
 
+    const stockOptions = useMemo(() => {
+        return [
+            { value: '', label: 'Input manual (tidak pilih stok gudang)' },
+            ...(warehouseStocks || []).map((s) => ({
+                value: String(s.id),
+                label: `${s.name} (Stok: ${s.quantity ?? 0} ${s.unit || 'unit'})`,
+            })),
+        ];
+    }, [warehouseStocks]);
+
+    const selectedStock = useMemo(() => {
+        if (!Array.isArray(warehouseStocks) || warehouseStocks.length === 0) return null;
+        if (data.warehouse_stock_id) {
+            const byId = warehouseStocks.find((s) => String(s.id) === String(data.warehouse_stock_id));
+            if (byId) return byId;
+        }
+        const trimmedName = String(data.nama_produk || '').trim().toLowerCase();
+        if (trimmedName !== '') {
+            return warehouseStocks.find((s) => String(s.name || '').trim().toLowerCase() === trimmedName) || null;
+        }
+        return null;
+    }, [warehouseStocks, data.warehouse_stock_id, data.nama_produk]);
+
+    const stockPreviewMeta = useMemo(() => {
+        if (!selectedStock) return null;
+        const currentQty = Number(selectedStock.quantity || 0);
+        const restoredPrev =
+            editingItem && Number(editingItem.warehouse_stock_id) === Number(selectedStock.id)
+                ? Number(editingItem.stock_deducted_qty || 0)
+                : 0;
+        const availableBeforeSale = currentQty + restoredPrev;
+        const requestedQty = Math.max(0, Math.round(parseFlexibleNumber(data.qty)));
+        const remaining = Math.max(0, availableBeforeSale - requestedQty);
+        const exceedsStock = requestedQty > availableBeforeSale;
+        return {
+            availableBeforeSale,
+            requestedQty,
+            remaining,
+            exceedsStock,
+            unit: selectedStock.unit || data.satuan || 'unit',
+        };
+    }, [selectedStock, editingItem, data.qty, data.satuan]);
+
+    const handleWarehouseStockSelect = (val) => {
+        if (!val) {
+            setData('warehouse_stock_id', '');
+            return;
+        }
+        const stock = (warehouseStocks || []).find((s) => String(s.id) === String(val));
+        if (!stock) {
+            setData('warehouse_stock_id', '');
+            return;
+        }
+        setData((current) => ({
+            ...current,
+            warehouse_stock_id: String(stock.id),
+            nama_produk: stock.name || current.nama_produk,
+            satuan: stock.unit || current.satuan,
+            hna:
+                current.hna === '' && Number(stock.price || 0) > 0
+                    ? formatInitialNumberInput(stock.price)
+                    : current.hna,
+        }));
+    };
+
+    const handleNamaProdukChange = (value) => {
+        const trimmed = String(value || '').trim().toLowerCase();
+        const exactMatch =
+            trimmed !== ''
+                ? (warehouseStocks || []).find((s) => String(s.name || '').trim().toLowerCase() === trimmed)
+                : null;
+        setData((current) => ({
+            ...current,
+            nama_produk: value,
+            warehouse_stock_id: exactMatch ? String(exactMatch.id) : '',
+            satuan: exactMatch && !current.satuan && exactMatch.unit ? exactMatch.unit : current.satuan,
+        }));
+    };
+
     const submit = (e) => {
         e.preventDefault();
 
@@ -488,7 +570,7 @@ export default function Index({
                     Swal.fire({
                         icon: 'success',
                         title: 'Berhasil',
-                        text: 'Data laporan berhasil diperbarui.',
+                        text: 'Data penjualan berhasil diperbarui.',
                         timer: 1500,
                         showConfirmButton: false,
                     });
@@ -501,7 +583,7 @@ export default function Index({
                     Swal.fire({
                         icon: 'success',
                         title: 'Berhasil',
-                        text: 'Data laporan baru berhasil ditambahkan.',
+                        text: 'Data penjualan baru berhasil ditambahkan.',
                         timer: 1500,
                         showConfirmButton: false,
                     });
@@ -512,8 +594,8 @@ export default function Index({
 
     const handleDelete = (id) => {
         Swal.fire({
-            title: 'Hapus data logistik?',
-            text: 'Data yang dihapus tidak dapat dikembalikan.',
+            title: 'Hapus data penjualan?',
+            text: 'Data yang dihapus tidak dapat dikembalikan. Jika terhubung dengan Stok Gudang, stok akan dikembalikan otomatis.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#9c1a1c',
@@ -1134,9 +1216,9 @@ export default function Index({
         <ErrorBoundary>
             <AuthenticatedLayout
                 user={auth.user}
-                header={<h2 className="font-bold text-xl sm:text-2xl text-slate-900 leading-tight">Laporan Logistik</h2>}
+                header={<h2 className="font-bold text-xl sm:text-2xl text-slate-900 leading-tight">Penjualan</h2>}
             >
-                <Head title="Laporan Logistik" />
+                <Head title="Penjualan" />
 
                 <div className="pb-6 pt-0 space-y-5 sm:space-y-6">
                     {/* Top Action Header */}
@@ -1144,7 +1226,7 @@ export default function Index({
                         <div className="min-w-0">
                             <h3 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2 min-w-0">
                                 <BarChart2 className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600 shrink-0" />
-                                <span className="truncate">Ringkasan &amp; Data Laporan Logistik</span>
+                                <span className="truncate">Ringkasan &amp; Data Penjualan</span>
                             </h3>
                         </div>
 
@@ -1571,7 +1653,7 @@ export default function Index({
                             <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                                 <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                                     <ClipboardList className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 shrink-0" />
-                                    <span>Data Transaksi Logistik</span>
+                                    <span>Data Transaksi Penjualan</span>
                                 </h3>
                                 <span className="text-xs font-semibold text-slate-600 tabular-nums">
                                     {items?.total ?? rows.length} data
@@ -1619,6 +1701,9 @@ export default function Index({
                                                 <p className="text-[11px] text-slate-600 mt-0.5 tabular-nums">
                                                     Qty: {item.qty || 0} {item.satuan || ''}
                                                     {item.brand ? ` · Brand: ${item.brand}` : ''}
+                                                    {Number(item.stock_deducted_qty || 0) > 0
+                                                        ? ` · Stok gudang -${item.stock_deducted_qty}`
+                                                        : ''}
                                                 </p>
                                             </div>
 
@@ -1653,7 +1738,7 @@ export default function Index({
                                     ))
                                 ) : (
                                     <div className="px-4 py-12 text-center text-sm text-slate-600">
-                                        Belum ada data laporan logistik yang cocok.
+                                        Belum ada data penjualan yang cocok.
                                     </div>
                                 )}
                             </div>
@@ -1722,7 +1807,14 @@ export default function Index({
                                                         )}
                                                     </td>
                                                     <td className="px-4 py-3.5 whitespace-nowrap text-right tabular-nums text-slate-800">
-                                                        {item.qty} {item.satuan}
+                                                        <div>
+                                                            {item.qty} {item.satuan}
+                                                        </div>
+                                                        {Number(item.stock_deducted_qty || 0) > 0 && (
+                                                            <div className="text-[11px] font-medium text-slate-600 mt-0.5">
+                                                                Stok -{item.stock_deducted_qty}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                     <td className="px-4 py-3.5 whitespace-nowrap text-right font-bold text-blue-700 tabular-nums">
                                                         {item.grand_total ? formatRupiah(item.grand_total) : formatRupiah(item.total || 0)}
@@ -1732,7 +1824,7 @@ export default function Index({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openModal(item)}
-                                                                aria-label="Edit data logistik"
+                                                                aria-label="Edit data penjualan"
                                                                 title="Edit"
                                                                 className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-colors cursor-pointer"
                                                             >
@@ -1741,7 +1833,7 @@ export default function Index({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleDelete(item.id)}
-                                                                aria-label="Hapus data logistik"
+                                                                aria-label="Hapus data penjualan"
                                                                 title="Hapus"
                                                                 className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors cursor-pointer"
                                                             >
@@ -1754,7 +1846,7 @@ export default function Index({
                                         ) : (
                                             <tr>
                                                 <td colSpan="8" className="px-6 py-12 text-center text-slate-600">
-                                                    Belum ada data laporan logistik yang cocok.
+                                                    Belum ada data penjualan yang cocok.
                                                 </td>
                                             </tr>
                                         )}
@@ -1859,7 +1951,7 @@ export default function Index({
                 <Modal show={isModalOpen} onClose={closeModal} maxWidth="4xl">
                     <form onSubmit={submit} className="p-5 sm:p-6">
                         <h2 className="text-lg font-bold text-slate-900 mb-5 pb-3 border-b border-slate-200">
-                            {editingItem ? 'Edit Data Logistik' : 'Tambah Data Logistik'}
+                            {editingItem ? 'Edit Data Penjualan' : 'Tambah Data Penjualan'}
                         </h2>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1942,13 +2034,45 @@ export default function Index({
                                 />
                                 <InputError message={errors.brand} className="mt-2" />
                             </div>
+                            <div className="md:col-span-3">
+                                <InputLabel value="Ambil dari Stok Gudang (Opsional, otomatis potong stok)" />
+                                <div className="mt-1">
+                                    <SearchableSelect
+                                        options={stockOptions}
+                                        value={data.warehouse_stock_id ? String(data.warehouse_stock_id) : ''}
+                                        onChange={handleWarehouseStockSelect}
+                                        placeholder="Pilih barang dari Stok Gudang..."
+                                    />
+                                </div>
+                                {stockPreviewMeta && (
+                                    <div
+                                        className={`mt-2 px-3 py-2 rounded-xl border text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+                                            stockPreviewMeta.exceedsStock
+                                                ? 'bg-white border-red-600 text-red-700'
+                                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                                        }`}
+                                    >
+                                        <span>
+                                            Stok tersedia: <strong className="tabular-nums">{stockPreviewMeta.availableBeforeSale}</strong>{' '}
+                                            {stockPreviewMeta.unit}
+                                            {stockPreviewMeta.requestedQty > 0
+                                                ? ` | Perkiraan sisa: ${stockPreviewMeta.remaining} ${stockPreviewMeta.unit}`
+                                                : ''}
+                                        </span>
+                                        {stockPreviewMeta.exceedsStock && (
+                                            <span className="font-bold">Qty melebihi stok; sisa stok akan menjadi 0</span>
+                                        )}
+                                    </div>
+                                )}
+                                <InputError message={errors.warehouse_stock_id} className="mt-2" />
+                            </div>
                             <div>
                                 <InputLabel htmlFor="nama_produk" value="Nama Produk" />
                                 <TextInput
                                     id="nama_produk"
                                     className="mt-1 block w-full"
                                     value={data.nama_produk}
-                                    onChange={(e) => setData('nama_produk', e.target.value)}
+                                    onChange={(e) => handleNamaProdukChange(e.target.value)}
                                 />
                                 <InputError message={errors.nama_produk} className="mt-2" />
                             </div>

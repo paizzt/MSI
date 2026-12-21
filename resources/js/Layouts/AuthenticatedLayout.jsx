@@ -331,15 +331,16 @@ export default function Authenticated({ user, header, children }) {
         },
         {
             name: 'Logistik', icon: Truck,
-            active: url.startsWith('/logistic-reports') || url.startsWith('/purchase-orders') || url.startsWith('/providers') || url.startsWith('/products') || url.startsWith('/item-requirements') || url.startsWith('/outlets') || url.startsWith('/outlet-mappings') || url.startsWith('/warehouse-stocks'),
+            active: url.startsWith('/logistic-reports') || url.startsWith('/warehouse-stock-ins') || url.startsWith('/purchase-orders') || url.startsWith('/providers') || url.startsWith('/products') || url.startsWith('/item-requirements') || url.startsWith('/outlets') || url.startsWith('/outlet-mappings') || url.startsWith('/warehouse-stocks'),
             children: [
-                { name: 'Laporan Logistik', href: route('logistic-reports.index'), active: url.startsWith('/logistic-reports'), show: hasFeature('Laporan Logistik') },
+                { name: 'Penjualan', href: route('logistic-reports.index'), active: url.startsWith('/logistic-reports'), show: hasFeature('Laporan Logistik') },
+                { name: 'Barang Masuk', href: route('warehouse-stock-ins.index'), active: url.startsWith('/warehouse-stock-ins'), show: hasFeature('Barang Masuk') },
+                { name: 'Stok Gudang', href: route('warehouse-stocks.index'), active: url.startsWith('/warehouse-stocks'), show: hasFeature('Stok Gudang') },
                 { name: 'Surat Pesanan', href: route('purchase-orders.index'), active: url.startsWith('/purchase-orders'), show: hasFeature('Surat Pesanan') },
                 { name: 'Data Penyedia', href: route('providers.index'), active: url.startsWith('/providers'), show: hasFeature('Data Penyedia') },
                 { name: 'Data Produk', href: route('products.index'), active: url.startsWith('/products'), show: hasFeature('Data Produk') },
                 { name: 'Kebutuhan Barang', href: route('item-requirements.index'), active: url.startsWith('/item-requirements'), show: hasFeature('Kebutuhan Barang') },
                 { name: 'Data Outlet', href: route('outlets.index'), active: url.startsWith('/outlets'), show: hasFeature('Data Outlet') },
-                { name: 'Stok Gudang', href: route('warehouse-stocks.index'), active: url.startsWith('/warehouse-stocks'), show: hasFeature('Stok Gudang') },
             ]
         },
         {
@@ -690,6 +691,7 @@ export default function Authenticated({ user, header, children }) {
                         'Purchase Direksi': 'Purchase',
                         'Marketing Support Direksi': 'Marketing Support',
                         'Riwayat Pengajuan Direksi': 'Riwayat Pengajuan',
+                        'Laporan Logistik': 'Penjualan',
                     };
                     const prefs = rawPrefs.map(p => keyMap[p] || p);
                     
