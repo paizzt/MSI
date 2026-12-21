@@ -23,6 +23,7 @@ class WarehouseStockInController extends Controller
     public static function ensureSchema(): void
     {
         try {
+            WarehouseStock::ensureColumnsExist();
             if (!Schema::hasTable('warehouse_stock_ins')) {
                 Schema::create('warehouse_stock_ins', function (Blueprint $table) {
                     $table->id();
@@ -118,7 +119,21 @@ class WarehouseStockInController extends Controller
 
         $warehouseStocks = WarehouseStock::with('provider')
             ->orderBy('name')
-            ->get(['id', 'name', 'code', 'category', 'quantity', 'unit', 'provider_id', 'price']);
+            ->get()
+            ->map(function (WarehouseStock $stock) {
+                return [
+                    'id' => $stock->id,
+                    'name' => $stock->name,
+                    'code' => $stock->code,
+                    'category' => $stock->category,
+                    'quantity' => (int) ($stock->quantity ?? 0),
+                    'unit' => $stock->unit,
+                    'provider_id' => $stock->provider_id ?? null,
+                    'provider' => $stock->provider ? ['id' => $stock->provider->id, 'name' => $stock->provider->name] : null,
+                    'price' => $stock->price ?? null,
+                ];
+            })
+            ->values();
 
         $providers = Provider::orderBy('name')->pluck('name')->filter()->values();
 
@@ -200,7 +215,10 @@ class WarehouseStockInController extends Controller
 
             if ($stock) {
                 $stock->quantity = max(0, (int) $stock->quantity) + $qty;
-                if (!$stock->incoming_date || $validated['incoming_date'] >= $stock->incoming_date->format('Y-m-d')) {
+                $existingIncoming = $stock->incoming_date
+                    ? Carbon::parse($stock->incoming_date)->format('Y-m-d')
+                    : null;
+                if (!$existingIncoming || $validated['incoming_date'] >= $existingIncoming) {
                     $stock->incoming_date = $validated['incoming_date'];
                 }
                 if (!$stock->unit && $unit) {

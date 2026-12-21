@@ -15,6 +15,7 @@ class WarehouseStockController extends Controller
 {
     public function index(Request $request)
     {
+        WarehouseStock::ensureColumnsExist();
         $query = WarehouseStock::query();
 
         if ($request->search) {
@@ -38,6 +39,7 @@ class WarehouseStockController extends Controller
 
     public function store(Request $request)
     {
+        WarehouseStock::ensureColumnsExist();
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'code' => 'nullable|string|max:255',
@@ -76,6 +78,7 @@ class WarehouseStockController extends Controller
 
     public function update(Request $request, $id)
     {
+        WarehouseStock::ensureColumnsExist();
         $stock = WarehouseStock::findOrFail($id);
 
         $validated = $request->validate([

@@ -573,6 +573,7 @@ class LogisticReportController extends Controller
     public static function ensureStockLinkColumns(): void
     {
         try {
+            WarehouseStock::ensureColumnsExist();
             if (Schema::hasTable('logistic_reports')) {
                 $missingStockId = !Schema::hasColumn('logistic_reports', 'warehouse_stock_id');
                 $missingDeducted = !Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
@@ -686,7 +687,17 @@ class LogisticReportController extends Controller
         );
 
         $warehouseStocks = Schema::hasTable('warehouse_stocks')
-            ? WarehouseStock::orderBy('name')->get(['id', 'name', 'code', 'category', 'quantity', 'unit', 'price'])
+            ? WarehouseStock::orderBy('name')->get()->map(function (WarehouseStock $stock) {
+                return [
+                    'id' => $stock->id,
+                    'name' => $stock->name,
+                    'code' => $stock->code,
+                    'category' => $stock->category,
+                    'quantity' => (int) ($stock->quantity ?? 0),
+                    'unit' => $stock->unit,
+                    'price' => $stock->price ?? null,
+                ];
+            })->values()
             : collect([]);
 
         return Inertia::render('LogisticReports/Index', [
