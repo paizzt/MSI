@@ -65,7 +65,8 @@ export default function Index({
                 )
               : true;
 
-    const [activeTab, setActiveTab] = useState(filters.tab || 'all');
+    const defaultTab = isRiwayat ? 'recent' : 'all';
+    const [activeTab, setActiveTab] = useState(filters.tab || defaultTab);
     const [search, setSearch] = useState(filters.search || '');
     const [company, setCompany] = useState(filters.company || '');
     const [month, setMonth] = useState(filters.month || '');
@@ -73,7 +74,7 @@ export default function Index({
     const [busyId, setBusyId] = useState(null);
 
     useEffect(() => {
-        setActiveTab(filters.tab || 'all');
+        setActiveTab(filters.tab || defaultTab);
         setSearch(filters.search || '');
         setCompany(filters.company || '');
         setMonth(filters.month || '');
@@ -130,12 +131,20 @@ export default function Index({
         navigateWithFilters({ search: '', company: '', month: '' });
     };
 
-    const tabs = [
-        { key: 'all', label: 'Semua', count: summary?.total || 0 },
-        { key: 'pending', label: 'Belum', count: summary?.pending || 0 },
-        { key: 'partial', label: 'Sebagian', count: summary?.partial || 0 },
-        { key: 'approved', label: 'Approve', count: summary?.approved || 0 },
-    ];
+    const tabs = isRiwayat
+        ? [
+              { key: 'recent', label: 'Terbaru', count: summary?.recent || 0 },
+              { key: 'all', label: 'Semua', count: summary?.total || 0 },
+              { key: 'pending', label: 'Belum', count: summary?.pending || 0 },
+              { key: 'partial', label: 'Sebagian', count: summary?.partial || 0 },
+              { key: 'approved', label: 'Approve', count: summary?.approved || 0 },
+          ]
+        : [
+              { key: 'all', label: 'Semua', count: summary?.total || 0 },
+              { key: 'pending', label: 'Belum', count: summary?.pending || 0 },
+              { key: 'partial', label: 'Sebagian', count: summary?.partial || 0 },
+              { key: 'approved', label: 'Approve', count: summary?.approved || 0 },
+          ];
 
     const pageTitle = isRiwayat ? 'Riwayat Pengajuan' : 'Pengajuan Direksi';
 
@@ -207,7 +216,9 @@ export default function Index({
                                                     role="tab"
                                                     aria-selected={isActive}
                                                     onClick={() => handleTabChange(tab.key)}
-                                                    className={`min-h-[44px] lg:min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-center whitespace-nowrap transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 tabular-nums ${
+                                                    className={`${
+                                                        tab.key === 'recent' ? 'col-span-2 sm:col-span-1' : ''
+                                                    } min-h-[44px] lg:min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-center whitespace-nowrap transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 tabular-nums ${
                                                         isActive
                                                             ? 'bg-blue-600 text-white'
                                                             : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -372,6 +383,9 @@ export default function Index({
                                 <div className="p-6">
                                     <EmptyDireksiState
                                         hasActiveFilters={hasActiveFilters}
+                                        isRecentTab={activeTab === 'recent'}
+                                        hasOlderRecords={(summary?.total || 0) > 0}
+                                        onShowAll={() => handleTabChange('all')}
                                         onReset={handleResetFilters}
                                     />
                                 </div>
@@ -493,6 +507,9 @@ export default function Index({
                                             <td colSpan={5} className="p-6">
                                                 <EmptyDireksiState
                                                     hasActiveFilters={hasActiveFilters}
+                                                    isRecentTab={activeTab === 'recent'}
+                                                    hasOlderRecords={(summary?.total || 0) > 0}
+                                                    onShowAll={() => handleTabChange('all')}
                                                     onReset={handleResetFilters}
                                                 />
                                             </td>
@@ -962,21 +979,42 @@ export default function Index({
     );
 }
 
-function EmptyDireksiState({ hasActiveFilters, onReset }) {
+function EmptyDireksiState({
+    hasActiveFilters,
+    isRecentTab = false,
+    hasOlderRecords = false,
+    onShowAll,
+    onReset,
+}) {
+    const message = hasActiveFilters
+        ? 'Data tidak ditemukan'
+        : isRecentTab
+          ? 'Belum ada pengajuan dalam 1 minggu terakhir'
+          : 'Belum ada pengajuan';
+
     return (
         <div className="py-10 px-4 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl space-y-2.5">
-            <p className="text-sm font-bold text-slate-900">
-                {hasActiveFilters ? 'Data tidak ditemukan' : 'Belum ada pengajuan'}
-            </p>
-            {hasActiveFilters && (
-                <button
-                    type="button"
-                    onClick={onReset}
-                    className="min-h-[44px] px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold rounded-lg cursor-pointer"
-                >
-                    Reset Filter
-                </button>
-            )}
+            <p className="text-sm font-bold text-slate-900">{message}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+                {hasActiveFilters && (
+                    <button
+                        type="button"
+                        onClick={onReset}
+                        className="min-h-[44px] px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                        Reset Filter
+                    </button>
+                )}
+                {!hasActiveFilters && isRecentTab && hasOlderRecords && onShowAll && (
+                    <button
+                        type="button"
+                        onClick={onShowAll}
+                        className="min-h-[44px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                        Lihat Semua Pengajuan
+                    </button>
+                )}
+            </div>
         </div>
     );
 }

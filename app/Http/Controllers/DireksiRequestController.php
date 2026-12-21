@@ -1301,6 +1301,8 @@ class DireksiRequestController extends Controller
         $summaryRows = (clone $baseQuery)->get([
             'id',
             'status',
+            'budget_date',
+            'created_at',
             'current_balance',
             'grand_total',
             'trading_cash_items',
@@ -1311,6 +1313,10 @@ class DireksiRequestController extends Controller
             'pabrikan_items',
         ]);
 
+        $recentCutoffDate = Carbon::today()->subWeek()->toDateString();
+        $recentCutoffTs = Carbon::now()->subWeek();
+
+        $recentCount = 0;
         $pendingCount = 0;
         $partialCount = 0;
         $approvedCount = 0;
@@ -1323,6 +1329,13 @@ class DireksiRequestController extends Controller
             $submittedAmount += $m['submitted_grand_total'];
             $approvedAmount += $m['approved_grand_total'];
 
+            $isRecentRow = $row->budget_date
+                ? $row->budget_date->toDateString() >= $recentCutoffDate
+                : ($row->created_at && $row->created_at->gte($recentCutoffTs));
+            if ($isRecentRow) {
+                $recentCount++;
+            }
+
             if ($m['derived_status'] === 'approved') {
                 $approvedCount++;
             } elseif ($m['derived_status'] === 'partial') {
@@ -1334,6 +1347,7 @@ class DireksiRequestController extends Controller
         }
 
         $summary = [
+            'recent' => $recentCount,
             'total' => $summaryRows->count(),
             'pending' => $pendingCount,
             'partial' => $partialCount,
@@ -1344,8 +1358,12 @@ class DireksiRequestController extends Controller
         ];
 
         $tab = $request->input('tab');
-        if (!in_array($tab, ['pending', 'partial', 'approved', 'all'], true)) {
-            $tab = 'all';
+        $allowedTabs = $isRiwayat
+            ? ['recent', 'all', 'pending', 'partial', 'approved']
+            : ['all', 'pending', 'partial', 'approved'];
+        $defaultTab = $isRiwayat ? 'recent' : 'all';
+        if (!in_array($tab, $allowedTabs, true)) {
+            $tab = $defaultTab;
         }
 
         $listQuery = (clone $baseQuery)
@@ -1353,7 +1371,15 @@ class DireksiRequestController extends Controller
             ->latest('budget_date')
             ->latest('id');
 
-        if ($tab === 'pending') {
+        if ($tab === 'recent') {
+            $listQuery->where(function ($q) use ($recentCutoffDate, $recentCutoffTs) {
+                $q->whereDate('budget_date', '>=', $recentCutoffDate)
+                    ->orWhere(function ($q2) use ($recentCutoffTs) {
+                        $q2->whereNull('budget_date')
+                            ->where('created_at', '>=', $recentCutoffTs);
+                    });
+            });
+        } elseif ($tab === 'pending') {
             $listQuery->whereNotIn('status', ['partial', 'approved']);
         } elseif ($tab === 'partial') {
             $listQuery->where('status', 'partial');
