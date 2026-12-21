@@ -55,6 +55,8 @@ const MENU_PREFERENCE_OPTIONS = [
     { key: 'Pengajuan Pembayaran', label: 'Pengajuan Pembayaran' },
     { key: 'Data Hutang', label: 'Data Hutang' },
     { key: 'Data Piutang', label: 'Data Piutang' },
+    { key: 'Pemasukan', label: 'Pemasukan' },
+    { key: 'Pengeluaran', label: 'Pengeluaran' },
     { key: 'Persetujuan Pembayaran', label: 'Persetujuan Pembayaran' },
     { key: 'Penjualan', label: 'Penjualan' },
     { key: 'Barang Masuk', label: 'Barang Masuk' },
@@ -110,6 +112,8 @@ const FEATURE_GROUPS = {
     Finance: [
         { label: 'Data Hutang', db: 'Data Hutang' },
         { label: 'Data Piutang', db: 'Data Piutang' },
+        { label: 'Pemasukan', db: 'Pemasukan' },
+        { label: 'Pengeluaran', db: 'Pengeluaran' },
         { label: 'Persetujuan Pembayaran', db: 'Persetujuan Pembayaran' },
         { label: 'Persetujuan UC', db: 'Menu Persetujuan UC' },
     ],

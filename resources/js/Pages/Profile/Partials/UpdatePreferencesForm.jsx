@@ -43,6 +43,8 @@ export default function UpdatePreferencesForm({ className = '' }) {
         { key: 'Pengajuan Pembayaran', label: 'Pengajuan Pembayaran' },
         { key: 'Data Hutang', label: 'Data Hutang' },
         { key: 'Data Piutang', label: 'Data Piutang' },
+        { key: 'Pemasukan', label: 'Pemasukan' },
+        { key: 'Pengeluaran', label: 'Pengeluaran' },
         { key: 'Persetujuan Pembayaran', label: 'Persetujuan Pembayaran' },
         { key: 'Penjualan', label: 'Penjualan' },
         { key: 'Barang Masuk', label: 'Barang Masuk' },

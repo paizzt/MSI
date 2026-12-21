@@ -287,10 +287,12 @@ export default function Authenticated({ user, header, children }) {
         },
         {
             name: 'Finance', icon: Wallet,
-            active: url.startsWith('/payables') || url.startsWith('/receivables') || url.startsWith('/payment-approvals') || url.startsWith('/requests/uc-approval'),
+            active: url.startsWith('/payables') || url.startsWith('/receivables') || url.startsWith('/finance/pemasukan') || url.startsWith('/finance/pengeluaran') || url.startsWith('/payment-approvals') || url.startsWith('/requests/uc-approval'),
             children: [
                 { name: 'Data Hutang', href: route('payables.index'), active: url.startsWith('/payables'), show: hasFeature('Data Hutang') },
                 { name: 'Data Piutang', href: route('receivables.index'), active: url.startsWith('/receivables'), show: hasFeature('Data Piutang') },
+                { name: 'Pemasukan', href: route('finance.incomes.index'), active: url.startsWith('/finance/pemasukan'), show: hasFeature('Pemasukan') },
+                { name: 'Pengeluaran', href: route('finance.expenses.index'), active: url.startsWith('/finance/pengeluaran'), show: hasFeature('Pengeluaran') },
                 { name: 'Persetujuan Pembayaran', href: route('payment-approvals.index'), active: url.startsWith('/payment-approvals'), show: hasFeature('Persetujuan Pembayaran') },
                 { name: 'Persetujuan UC', href: route('requests.uc.approval.index'), active: url.startsWith('/requests/uc-approval'), show: hasFeature('Menu Persetujuan UC') },
             ]

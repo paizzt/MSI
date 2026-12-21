@@ -1,6 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, Link } from '@inertiajs/react';
-import { Users, CreditCard, Building, FileText, ClipboardList, Package, PackagePlus, Archive, X, LayoutDashboard, Camera, Briefcase, Search, FileSignature, CheckCircle, FileSpreadsheet, Box, Map, Truck, ShieldCheck, FileClock, Bell, User, Landmark } from 'lucide-react';
+import { Users, CreditCard, Building, FileText, ClipboardList, Package, PackagePlus, Archive, X, LayoutDashboard, Camera, Briefcase, Search, FileSignature, CheckCircle, FileSpreadsheet, Box, Map, Truck, ShieldCheck, FileClock, Bell, User, Landmark, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import Modal from '@/Components/Modal';
 
@@ -69,6 +69,8 @@ export default function Dashboard({ auth, stats, isAdmin }) {
             'Pengajuan Pembayaran': { title: '', value: 'Buat Tagihan', icon: FileSignature, color: 'red', action: () => router.visit(route('payment-requests.index')) },
             'Data Hutang': { title: '', value: 'Data Hutang', icon: FileText, color: 'red', action: () => router.visit(route('payables.index')) },
             'Data Piutang': { title: '', value: 'Data Piutang', icon: FileText, color: 'blue', action: () => router.visit(route('receivables.index')) },
+            'Pemasukan': { title: '', value: 'Pemasukan', icon: ArrowDownLeft, color: 'emerald', action: () => router.visit(route('finance.incomes.index')) },
+            'Pengeluaran': { title: '', value: 'Pengeluaran', icon: ArrowUpRight, color: 'red', action: () => router.visit(route('finance.expenses.index')) },
             'Persetujuan Pembayaran': { title: '', value: 'Persetujuan Tagihan', icon: CheckCircle, color: 'red', action: () => router.visit(route('payment-approvals.index')) },
             'Laporan Logistik': { title: '', value: 'Penjualan', icon: Archive, color: 'amber', action: () => router.visit(route('logistic-reports.index')) },
             'Penjualan': { title: '', value: 'Penjualan', icon: Archive, color: 'amber', action: () => router.visit(route('logistic-reports.index')) },

@@ -30,6 +30,8 @@ class FeatureToggle extends Model
             'Menu Pengajuan Pembayaran',
             'Data Hutang',
             'Data Piutang',
+            'Pemasukan',
+            'Pengeluaran',
             'Persetujuan Pembayaran',
             'Laporan Logistik',
             'Barang Masuk',

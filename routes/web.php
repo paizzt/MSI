@@ -145,6 +145,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/purchase-orders-export-pdf', [\App\Http\Controllers\PurchaseOrderController::class, 'exportPdf'])->name('purchase-orders.export.pdf');
         Route::get('/receivables-export-pdf', [\App\Http\Controllers\ReceivableController::class, 'exportPdf'])->name('receivables.export.pdf');
         Route::get('/payables-export-pdf', [\App\Http\Controllers\PayableController::class, 'exportPdf'])->name('payables.export.pdf');
+        Route::get('/finance/pemasukan-export-pdf', [\App\Http\Controllers\FinanceCashFlowController::class, 'exportIncomePdf'])->name('finance.incomes.export.pdf');
+        Route::get('/finance/pengeluaran-export-pdf', [\App\Http\Controllers\FinanceCashFlowController::class, 'exportExpensePdf'])->name('finance.expenses.export.pdf');
         Route::get('/company-export-pdf', [\App\Http\Controllers\CompanyController::class, 'exportPdf'])->name('company.export.pdf');
         Route::get('/outlets-export-pdf', [\App\Http\Controllers\OutletController::class, 'exportPdf'])->name('outlets.export.pdf');
         Route::get('/vehicles-export-pdf', [\App\Http\Controllers\VehicleController::class, 'exportPdf'])->name('vehicles.export.pdf');
@@ -162,6 +164,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/purchase-orders-export-excel', [\App\Http\Controllers\PurchaseOrderController::class, 'exportExcel'])->name('purchase-orders.export.excel');
     Route::get('/receivables-export-excel', [\App\Http\Controllers\ReceivableController::class, 'exportExcel'])->name('receivables.export.excel');
     Route::get('/payables-export-excel', [\App\Http\Controllers\PayableController::class, 'exportExcel'])->name('payables.export.excel');
+    Route::get('/finance/pemasukan-export-excel', [\App\Http\Controllers\FinanceCashFlowController::class, 'exportIncomeExcel'])->name('finance.incomes.export.excel');
+    Route::get('/finance/pengeluaran-export-excel', [\App\Http\Controllers\FinanceCashFlowController::class, 'exportExpenseExcel'])->name('finance.expenses.export.excel');
     Route::get('/company-export-excel', [\App\Http\Controllers\CompanyController::class, 'exportExcel'])->name('company.export.excel');
     Route::get('/outlets-export-excel', [\App\Http\Controllers\OutletController::class, 'exportExcel'])->name('outlets.export.excel');
     Route::get('/vehicles-export-excel', [\App\Http\Controllers\VehicleController::class, 'exportExcel'])->name('vehicles.export.excel');
@@ -364,6 +368,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware(['can:view payables'])->group(function() {
         Route::resource('payables', \App\Http\Controllers\PayableController::class)->only(['index', 'store', 'update', 'destroy']);
     });
+
+    // Finance Pemasukan & Pengeluaran (akses dikontrol via FeatureToggle di controller)
+    Route::get('/finance/pemasukan', [\App\Http\Controllers\FinanceCashFlowController::class, 'incomesIndex'])->name('finance.incomes.index');
+    Route::post('/finance/pemasukan', [\App\Http\Controllers\FinanceCashFlowController::class, 'storeIncome'])->name('finance.incomes.store');
+    Route::match(['put', 'patch', 'post'], '/finance/pemasukan/{id}', [\App\Http\Controllers\FinanceCashFlowController::class, 'updateIncome'])->name('finance.incomes.update');
+    Route::delete('/finance/pemasukan/{id}', [\App\Http\Controllers\FinanceCashFlowController::class, 'destroyIncome'])->name('finance.incomes.destroy');
+
+    Route::get('/finance/pengeluaran', [\App\Http\Controllers\FinanceCashFlowController::class, 'expensesIndex'])->name('finance.expenses.index');
+    Route::post('/finance/pengeluaran', [\App\Http\Controllers\FinanceCashFlowController::class, 'storeExpense'])->name('finance.expenses.store');
+    Route::match(['put', 'patch', 'post'], '/finance/pengeluaran/{id}', [\App\Http\Controllers\FinanceCashFlowController::class, 'updateExpense'])->name('finance.expenses.update');
+    Route::delete('/finance/pengeluaran/{id}', [\App\Http\Controllers\FinanceCashFlowController::class, 'destroyExpense'])->name('finance.expenses.destroy');
+
+    Route::get('/finance/cash-flows/{id}/attachment', [\App\Http\Controllers\FinanceCashFlowController::class, 'attachment'])->name('finance.cash-flows.attachment');
 
     // SOP Read-Only Access for all authenticated users
     Route::get('/sops', [\App\Http\Controllers\SopController::class, 'index'])->name('sops.index');
