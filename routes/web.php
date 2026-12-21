@@ -359,7 +359,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     Route::middleware(['can:view payables'])->group(function() {
-        Route::resource('payables', \App\Http\Controllers\PayableController::class)->only(['index', 'store', 'destroy']);
+        Route::resource('payables', \App\Http\Controllers\PayableController::class)->only(['index', 'store', 'update', 'destroy']);
     });
 
     // SOP Read-Only Access for all authenticated users
