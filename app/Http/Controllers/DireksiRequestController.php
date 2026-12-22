@@ -1313,10 +1313,12 @@ class DireksiRequestController extends Controller
             'pabrikan_items',
         ]);
 
-        $recentCutoffDate = Carbon::today()->subWeek()->toDateString();
-        $recentCutoffTs = Carbon::now()->subWeek();
+        $latestId = (clone $baseQuery)
+            ->latest('created_at')
+            ->latest('id')
+            ->value('id');
 
-        $recentCount = 0;
+        $recentCount = $latestId ? 1 : 0;
         $pendingCount = 0;
         $partialCount = 0;
         $approvedCount = 0;
@@ -1328,13 +1330,6 @@ class DireksiRequestController extends Controller
             $m = $row->computeMetrics();
             $submittedAmount += $m['submitted_grand_total'];
             $approvedAmount += $m['approved_grand_total'];
-
-            $isRecentRow = $row->budget_date
-                ? $row->budget_date->toDateString() >= $recentCutoffDate
-                : ($row->created_at && $row->created_at->gte($recentCutoffTs));
-            if ($isRecentRow) {
-                $recentCount++;
-            }
 
             if ($m['derived_status'] === 'approved') {
                 $approvedCount++;
@@ -1372,13 +1367,11 @@ class DireksiRequestController extends Controller
             ->latest('id');
 
         if ($tab === 'recent') {
-            $listQuery->where(function ($q) use ($recentCutoffDate, $recentCutoffTs) {
-                $q->whereDate('budget_date', '>=', $recentCutoffDate)
-                    ->orWhere(function ($q2) use ($recentCutoffTs) {
-                        $q2->whereNull('budget_date')
-                            ->where('created_at', '>=', $recentCutoffTs);
-                    });
-            });
+            if ($latestId) {
+                $listQuery->where('id', $latestId);
+            } else {
+                $listQuery->whereRaw('1 = 0');
+            }
         } elseif ($tab === 'pending') {
             $listQuery->whereNotIn('status', ['partial', 'approved']);
         } elseif ($tab === 'partial') {

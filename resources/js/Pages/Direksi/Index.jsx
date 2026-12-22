@@ -988,9 +988,7 @@ function EmptyDireksiState({
 }) {
     const message = hasActiveFilters
         ? 'Data tidak ditemukan'
-        : isRecentTab
-          ? 'Belum ada pengajuan dalam 1 minggu terakhir'
-          : 'Belum ada pengajuan';
+        : 'Belum ada pengajuan';
 
     return (
         <div className="py-10 px-4 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl space-y-2.5">
