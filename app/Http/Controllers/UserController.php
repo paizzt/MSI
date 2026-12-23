@@ -61,10 +61,24 @@ class UserController extends Controller
             Division::firstOrCreate(['name' => 'SATPAM']);
         } catch (\Throwable $e) {}
 
+        MarketingArea::ensureCatalogSeeded();
+
         $users = User::with(['division', 'position', 'marketingAreas', 'roles', 'company'])->get();
         $divisions = Division::all();
         $positions = Position::all();
-        $areas = MarketingArea::orderBy('name')->get();
+        $catalogOrder = [];
+        $orderIndex = 0;
+        foreach (MarketingArea::PROVINCE_CATALOG as $prov => $cities) {
+            foreach ($cities as $city) {
+                $catalogOrder[$prov . '|' . strtoupper(trim($city))] = $orderIndex++;
+            }
+        }
+        $areas = MarketingArea::all()
+            ->sortBy(function (MarketingArea $a) use ($catalogOrder) {
+                $key = ($a->province ?? '') . '|' . strtoupper(trim((string) $a->name));
+                return $catalogOrder[$key] ?? (100000 + $a->id);
+            })
+            ->values();
         $roles = Role::all();
         $companies = Company::orderBy('name')->get();
 
@@ -104,6 +118,7 @@ class UserController extends Controller
             'divisions' => $divisions,
             'positions' => $positions,
             'areas' => $areas,
+            'areaProvinces' => array_keys(MarketingArea::PROVINCE_CATALOG),
             'roles' => $roles,
             'companies' => $companies,
             'featureToggles' => $featureToggles,
