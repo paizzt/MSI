@@ -173,4 +173,82 @@ class User extends Authenticatable
         }
         return false;
     }
+
+    /**
+     * Check if user is a Marketing/Sales staff who must only view their own sales data.
+     * Admins, Superadmins, Manajemen, and Admin/Manager Marketing are unrestricted.
+     */
+    public function isMarketingScopedUser(): bool
+    {
+        if ($this->isSuperAdminUser() || $this->isAdminUser() || $this->isAdminMarketing()) {
+            return false;
+        }
+
+        if ($this->hasRoleCaseInsensitive(['Marketing', 'Sales', 'Sales Marketing', 'Staff Marketing'])) {
+            return true;
+        }
+
+        return trim((string) ($this->spreadsheet_sales_name ?? '')) !== '';
+    }
+
+    /**
+     * Normalized lowercase sales name identifiers belonging to this user.
+     */
+    public function getSalesMatchNames(): array
+    {
+        $names = [];
+        foreach ([$this->spreadsheet_sales_name, $this->name] as $candidate) {
+            $norm = mb_strtolower(trim((string) ($candidate ?? '')));
+            if ($norm !== '' && !in_array($norm, $names, true)) {
+                $names[] = $norm;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Primary display/storage sales name for this user.
+     */
+    public function getPrimarySalesLabel(): string
+    {
+        $primary = trim((string) ($this->spreadsheet_sales_name ?? ''));
+        return $primary !== '' ? $primary : trim((string) ($this->name ?? ''));
+    }
+
+    /**
+     * Restrict an Eloquent query to only rows belonging to this Marketing/Sales user.
+     * Fail-closed if the user has no identifiable sales name.
+     */
+    public function applySalesScope($query, string $column = 'nama_sales')
+    {
+        if (!$this->isMarketingScopedUser()) {
+            return $query;
+        }
+
+        $names = $this->getSalesMatchNames();
+        if (empty($names)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $placeholders = implode(',', array_fill(0, count($names), '?'));
+        return $query->whereRaw("LOWER(TRIM(COALESCE({$column}, ''))) IN ({$placeholders})", $names);
+    }
+
+    /**
+     * Verify whether a single sales name string belongs to this user.
+     */
+    public function matchesSalesName(?string $salesName): bool
+    {
+        if (!$this->isMarketingScopedUser()) {
+            return true;
+        }
+
+        $norm = mb_strtolower(trim((string) ($salesName ?? '')));
+        if ($norm === '') {
+            return false;
+        }
+
+        return in_array($norm, $this->getSalesMatchNames(), true);
+    }
 }

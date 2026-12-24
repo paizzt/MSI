@@ -110,7 +110,18 @@ class MarketingDailyReportController extends Controller
               ->orWhere('tanggal', 'like', "% {$shortMonthEng}%");
         });
 
-        if ($spreadsheetSalesName) {
+        if ($user->isMarketingScopedUser()) {
+            $logistikData = $user->applySalesScope(clone $query, 'nama_sales')->get();
+            foreach ($logistikData as $row) {
+                $spreadsheetSalesTotal += $this->parseNumericAmount($row->grand_total ?: $row->total);
+            }
+            if ($spreadsheetSalesTotal <= 0 && \Illuminate\Support\Facades\Schema::hasTable('logistic_reports')) {
+                $lrMonthQuery = \App\Models\LogisticReport::whereYear('tanggal', Carbon::now()->year)
+                    ->whereMonth('tanggal', $monthNum);
+                $spreadsheetSalesTotal = (float) $user->applySalesScope($lrMonthQuery, 'nama_sales')->sum('total');
+            }
+            $spreadsheetSalesName = $user->getPrimarySalesLabel();
+        } elseif ($spreadsheetSalesName) {
             $logistikData = (clone $query)->where('nama_sales', $spreadsheetSalesName)->get();
                 
             foreach ($logistikData as $row) {

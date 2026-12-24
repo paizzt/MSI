@@ -249,6 +249,8 @@ export default function Index({
     warehouseStocks = [],
     availableYears = [],
     filters = {},
+    isMarketingRestricted = false,
+    lockedSalesName = '',
     summary = {},
 }) {
     const rows = Array.isArray(items) ? items : (Array.isArray(items?.data) ? items.data : []);
@@ -359,7 +361,7 @@ export default function Index({
             jenis_barang: '',
             metode_pembayaran: '',
             outlet_id: '',
-            nama_sales: '',
+            nama_sales: isMarketingRestricted ? lockedSalesName : '',
             search: '',
         });
     };
@@ -371,7 +373,7 @@ export default function Index({
             filterData.jenis_barang ||
             filterData.metode_pembayaran ||
             filterData.outlet_id ||
-            filterData.nama_sales ||
+            (!isMarketingRestricted && filterData.nama_sales) ||
             filterData.search.trim()
     );
 
@@ -385,7 +387,7 @@ export default function Index({
         company_id: '',
         outlet_name: '',
         jenis_pelanggan: '',
-        nama_sales: '',
+        nama_sales: isMarketingRestricted ? lockedSalesName : '',
         no_faktur: '',
         id_paket: '',
         brand: '',
@@ -466,6 +468,7 @@ export default function Index({
                     ...current,
                     tanggal: getTodayDate(),
                     ppn_percentage: '11',
+                    nama_sales: isMarketingRestricted ? lockedSalesName : '',
                 }));
             }, 0);
         }
@@ -939,7 +942,7 @@ export default function Index({
                 : [];
 
         const dataSales =
-            summary?.penjualan_detail && Object.keys(summary.penjualan_detail).length > 0
+            !isMarketingRestricted && summary?.penjualan_detail && Object.keys(summary.penjualan_detail).length > 0
                 ? Object.entries(summary.penjualan_detail)
                       .map(([name, val]) => ({
                           name,
@@ -1312,18 +1315,20 @@ export default function Index({
                                 />
                             </div>
 
-                            <div className="relative z-20 min-w-0 sm:col-span-1 lg:col-span-3">
-                                <CustomSelect
-                                    options={[
-                                        { value: '', label: 'Semua Sales' },
-                                        ...(sales || []).map((s) => ({ value: s.name, label: s.name })),
-                                    ]}
-                                    value={filterData.nama_sales}
-                                    onChange={(val) => applyFilter('nama_sales', val)}
-                                    icon={UserIcon}
-                                    placeholder="Semua Sales"
-                                />
-                            </div>
+                            {!isMarketingRestricted && (
+                                <div className="relative z-20 min-w-0 sm:col-span-1 lg:col-span-3">
+                                    <CustomSelect
+                                        options={[
+                                            { value: '', label: 'Semua Sales' },
+                                            ...(sales || []).map((s) => ({ value: s.name, label: s.name })),
+                                        ]}
+                                        value={filterData.nama_sales}
+                                        onChange={(val) => applyFilter('nama_sales', val)}
+                                        icon={UserIcon}
+                                        placeholder="Semua Sales"
+                                    />
+                                </div>
+                            )}
 
                             <div className="relative z-10 min-w-0 sm:col-span-1 lg:col-span-2">
                                 <CustomSelect
@@ -2047,11 +2052,17 @@ export default function Index({
                             </div>
                             <div>
                                 <InputLabel htmlFor="nama_sales" value="Nama Sales" />
-                                <SearchableSelect
-                                    options={sales ? sales.map((s) => ({ value: s.name, label: s.name })) : []}
-                                    value={data.nama_sales}
-                                    onChange={(val) => setData('nama_sales', val)}
-                                />
+                                {isMarketingRestricted ? (
+                                    <div className="mt-1 block w-full min-h-[44px] py-2.5 px-3.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800">
+                                        {lockedSalesName || auth?.user?.name || '-'}
+                                    </div>
+                                ) : (
+                                    <SearchableSelect
+                                        options={sales ? sales.map((s) => ({ value: s.name, label: s.name })) : []}
+                                        value={data.nama_sales}
+                                        onChange={(val) => setData('nama_sales', val)}
+                                    />
+                                )}
                                 <InputError message={errors.nama_sales} className="mt-2" />
                             </div>
                             <div>

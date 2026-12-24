@@ -54,8 +54,10 @@ class LogisticReportController extends Controller
         return array_values(array_unique($clean));
     }
 
-    private function applyFilters($query, Request $request, ?array $allowedCompanyIds, bool $includeMonth = true)
+    private function applyFilters($query, Request $request, ?array $allowedCompanyIds, bool $includeMonth = true, ?User $authUser = null)
     {
+        $user = $authUser ?? auth()->user();
+
         if ($includeMonth) {
             $bulans = $this->normalizeList($request->input('bulan'));
             if (!empty($bulans)) {
@@ -82,7 +84,9 @@ class LogisticReportController extends Controller
             $query->whereIn('company_id', $selectedCompanyIds);
         }
 
-        if ($request->filled('nama_sales')) {
+        if ($user && $user->isMarketingScopedUser()) {
+            $user->applySalesScope($query, 'nama_sales');
+        } elseif ($request->filled('nama_sales')) {
             $query->where('nama_sales', $request->input('nama_sales'));
         }
 
@@ -164,14 +168,17 @@ class LogisticReportController extends Controller
         return 'KANTOR ' . strtoupper($ptName !== '' && $ptName !== '-' ? $ptName : 'PUSAT');
     }
 
-    private function buildDashboardAnalytics($items, $annualItems, Request $request, $companies, array $selectedCompanyIds): array
+    private function buildDashboardAnalytics($items, $annualItems, Request $request, $companies, array $selectedCompanyIds, ?User $authUser = null): array
     {
         $selectedBulans = array_values(array_filter(
             array_map('intval', $this->normalizeList($request->input('bulan'))),
             fn ($m) => $m >= 1 && $m <= 12
         ));
         $selectedYear = $request->filled('tahun') ? (int) $request->input('tahun') : null;
-        $selectedSales = trim((string) $request->input('nama_sales', ''));
+        $isMarketingScoped = $authUser && $authUser->isMarketingScopedUser();
+        $selectedSales = $isMarketingScoped
+            ? $authUser->getPrimarySalesLabel()
+            : trim((string) $request->input('nama_sales', ''));
 
         $monthOrder = [];
         foreach (self::MONTHS_INDO as $num => $name) {
@@ -436,7 +443,13 @@ class LogisticReportController extends Controller
             return ['sales' => $salesVal, 'percent' => number_format($pct, 1, ',', '.') . '%'];
         };
 
-        if ($companyTargets->count() > 0 && $selectedSales === '') {
+        if ($isMarketingScoped) {
+            if ((float) ($authUser->monthly_target ?? 0) > 0) {
+                $targetBulanan = (float) $authUser->monthly_target * $monthMultiplier;
+                $targetDetail[$authUser->name] = $this->formatRp($targetBulanan);
+                $capaianDetail[$authUser->name] = $formatCapaian($refTotalPenjualan, $targetBulanan);
+            }
+        } elseif ($companyTargets->count() > 0 && $selectedSales === '') {
             foreach ($companyTargets as $ct) {
                 $baseMonthly = ($ct->monthly_target > 0)
                     ? (float) $ct->monthly_target
@@ -508,7 +521,21 @@ class LogisticReportController extends Controller
         $capaianTahunanDetail = [];
 
         $targetTahunanVal = (float) $companyTargets->sum('annual_target');
-        if ($targetTahunanVal > 0 && $selectedSales === '') {
+        if ($isMarketingScoped) {
+            $userAnnualTarget = (float) ($authUser->monthly_target ?? 0) * 12;
+            if ($userAnnualTarget > 0) {
+                $targetTahunan = $this->formatRp($userAnnualTarget);
+                $capPct = ($totalPenjualanAnnual / $userAnnualTarget) * 100;
+                $targetTahunanDetail[$authUser->name] = $this->formatRp($totalPenjualanAnnual) . ' (' . number_format($capPct, 1, ',', '.') . '%)';
+                $capaianTahunanDetail[$authUser->name] = number_format($capPct, 1, ',', '.') . '%';
+                $capaianTahunan = number_format($capPct, 1, ',', '.') . '%';
+            } else {
+                $targetTahunan = 'Tanpa Target';
+                $capaianTahunan = '-';
+                $targetTahunanDetail[$authUser->name] = $this->formatRp($totalPenjualanAnnual) . ' (Tanpa Target)';
+                $capaianTahunanDetail[$authUser->name] = '-';
+            }
+        } elseif ($targetTahunanVal > 0 && $selectedSales === '') {
             $targetTahunan = $this->formatRp($targetTahunanVal);
             foreach ($companyTargets as $ct) {
                 $ptPenjualanAnn = 0.0;
@@ -618,17 +645,20 @@ class LogisticReportController extends Controller
     {
         self::ensureStockLinkColumns();
 
-        $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
+        $authUser = auth()->user();
+        $isMarketingRestricted = $authUser && $authUser->isMarketingScopedUser();
+        $lockedSalesName = $isMarketingRestricted ? $authUser->getPrimarySalesLabel() : '';
+        $allowedCompanyIds = $authUser?->getAllowedCompanyIds();
         $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
 
-        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true, $authUser);
         $items = $query->with(['company', 'outlet', 'warehouseStock'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 
         // Annual collection (same filters except bulan) for Penjualan Tahunan KPI
         $hasMonthFilter = !empty($this->normalizeList($request->input('bulan')));
         if ($hasMonthFilter) {
-            $annualQuery = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, false);
+            $annualQuery = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, false, $authUser);
             $annualItems = $annualQuery->with(['company'])->get(['id', 'company_id', 'nama_sales', 'total', 'tanggal']);
         } else {
             $annualItems = $items;
@@ -640,7 +670,7 @@ class LogisticReportController extends Controller
         }
         $companies = $companiesQuery->get(['id', 'name']);
 
-        $summary = $this->buildDashboardAnalytics($items, $annualItems, $request, $companies, $selectedCompanyIds);
+        $summary = $this->buildDashboardAnalytics($items, $annualItems, $request, $companies, $selectedCompanyIds, $authUser);
 
         // Prepare chartData for backwards compatibility
         Carbon::setLocale('id');
@@ -654,35 +684,41 @@ class LogisticReportController extends Controller
             ];
         })->sortBy('sort_key')->values();
 
-        // Sales options: Role Sales (or fallback users) merged with distinct historical nama_sales in logistic_reports
-        try {
-            $salesUsers = User::role('Sales')->orderBy('name')->get(['id', 'name']);
-            if ($salesUsers->isEmpty()) {
+        if ($isMarketingRestricted) {
+            $sales = collect([['id' => 1, 'name' => $lockedSalesName]]);
+        } else {
+            // Sales options: Role Sales/Marketing (or fallback users) merged with distinct historical nama_sales in logistic_reports
+            try {
+                $salesUsers = User::whereHas('roles', fn ($q) => $q->whereIn('name', ['Sales', 'sales', 'Marketing', 'marketing', 'MARKETING']))
+                    ->orderBy('name')
+                    ->get(['id', 'name']);
+                if ($salesUsers->isEmpty()) {
+                    $salesUsers = User::orderBy('name')->get(['id', 'name']);
+                }
+            } catch (\Throwable $e) {
                 $salesUsers = User::orderBy('name')->get(['id', 'name']);
             }
-        } catch (\Throwable $e) {
-            $salesUsers = User::orderBy('name')->get(['id', 'name']);
+
+            $historicalSalesQuery = LogisticReport::query()
+                ->select('nama_sales')
+                ->distinct()
+                ->whereNotNull('nama_sales')
+                ->where('nama_sales', '!=', '');
+            if ($allowedCompanyIds !== null) {
+                $historicalSalesQuery->whereIn('company_id', $allowedCompanyIds);
+            }
+            $historicalSales = $historicalSalesQuery->pluck('nama_sales');
+
+            $salesNameSet = collect($salesUsers->pluck('name'))
+                ->concat($historicalSales)
+                ->map(fn ($n) => trim((string) $n))
+                ->filter()
+                ->unique(fn ($n) => strtolower($n))
+                ->sort()
+                ->values();
+
+            $sales = $salesNameSet->map(fn ($name, $idx) => ['id' => $idx + 1, 'name' => $name])->values();
         }
-
-        $historicalSalesQuery = LogisticReport::query()
-            ->select('nama_sales')
-            ->distinct()
-            ->whereNotNull('nama_sales')
-            ->where('nama_sales', '!=', '');
-        if ($allowedCompanyIds !== null) {
-            $historicalSalesQuery->whereIn('company_id', $allowedCompanyIds);
-        }
-        $historicalSales = $historicalSalesQuery->pluck('nama_sales');
-
-        $salesNameSet = collect($salesUsers->pluck('name'))
-            ->concat($historicalSales)
-            ->map(fn ($n) => trim((string) $n))
-            ->filter()
-            ->unique(fn ($n) => strtolower($n))
-            ->sort()
-            ->values();
-
-        $sales = $salesNameSet->map(fn ($name, $idx) => ['id' => $idx + 1, 'name' => $name])->values();
 
         $outlets = Outlet::orderBy('name')->get(['id', 'name']);
 
@@ -721,6 +757,11 @@ class LogisticReportController extends Controller
             })->values()
             : collect([]);
 
+        $filtersPayload = $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'metode_pembayaran', 'outlet_id', 'nama_sales', 'search']);
+        if ($isMarketingRestricted) {
+            $filtersPayload['nama_sales'] = $lockedSalesName;
+        }
+
         return Inertia::render('LogisticReports/Index', [
             'items' => $paginatedItems,
             'sales' => $sales,
@@ -728,7 +769,9 @@ class LogisticReportController extends Controller
             'companies' => $companies,
             'warehouseStocks' => $warehouseStocks,
             'availableYears' => $availableYears,
-            'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'metode_pembayaran', 'outlet_id', 'nama_sales', 'search']),
+            'filters' => $filtersPayload,
+            'isMarketingRestricted' => $isMarketingRestricted,
+            'lockedSalesName' => $lockedSalesName,
             'summary' => $summary,
             'chartData' => $chartData,
         ]);
@@ -803,6 +846,9 @@ class LogisticReportController extends Controller
             $request->merge($normalizedMerge);
         }
 
+        $authUser = auth()->user();
+        $isMarketingRestricted = $authUser && $authUser->isMarketingScopedUser();
+
         $validated = $request->validate([
             'company_id' => 'nullable|exists:companies,id',
             'outlet_name' => 'nullable|string',
@@ -822,6 +868,10 @@ class LogisticReportController extends Controller
             'jenis_barang' => 'nullable|string',
             'metode_pembayaran' => 'nullable|in:CASH,KREDIT',
         ]);
+
+        if ($isMarketingRestricted) {
+            $validated['nama_sales'] = $authUser->getPrimarySalesLabel();
+        }
 
         $qty = $this->parseFlexibleNumber($validated['qty'] ?? 0);
         $qtyInt = max(0, (int) round($qty));
@@ -849,10 +899,14 @@ class LogisticReportController extends Controller
             && Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
         $stockDeductedMessage = '';
 
-        DB::transaction(function () use ($request, &$validated, $qtyInt, $hasStockCols, &$stockDeductedMessage) {
+        DB::transaction(function () use ($request, &$validated, $qtyInt, $hasStockCols, &$stockDeductedMessage, $authUser, $isMarketingRestricted) {
             $existing = null;
             if ($request->id) {
                 $existing = LogisticReport::where('id', $request->id)->lockForUpdate()->firstOrFail();
+
+                if ($isMarketingRestricted && !$authUser->matchesSalesName($existing->nama_sales)) {
+                    abort(403, 'Anda hanya dapat mengubah data penjualan milik Anda sendiri.');
+                }
 
                 // Restore previously deducted stock before re-applying
                 if ($hasStockCols && $existing->warehouse_stock_id && (int) $existing->stock_deducted_qty > 0) {
@@ -918,10 +972,17 @@ class LogisticReportController extends Controller
         $hasStockCols = Schema::hasColumn('logistic_reports', 'warehouse_stock_id')
             && Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
 
-        DB::transaction(function () use ($id, $hasStockCols) {
+        $authUser = auth()->user();
+        $isMarketingRestricted = $authUser && $authUser->isMarketingScopedUser();
+
+        DB::transaction(function () use ($id, $hasStockCols, $authUser, $isMarketingRestricted) {
             $existing = LogisticReport::where('id', $id)->lockForUpdate()->first();
             if (!$existing) {
                 return;
+            }
+
+            if ($isMarketingRestricted && !$authUser->matchesSalesName($existing->nama_sales)) {
+                abort(403, 'Anda hanya dapat menghapus data penjualan milik Anda sendiri.');
             }
 
             if ($hasStockCols && $existing->warehouse_stock_id && (int) $existing->stock_deducted_qty > 0) {
@@ -944,10 +1005,12 @@ class LogisticReportController extends Controller
         ini_set('memory_limit', '-1');
         ini_set('max_execution_time', 300);
 
-        $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
+        $authUser = auth()->user();
+        $isMarketingRestricted = $authUser && $authUser->isMarketingScopedUser();
+        $allowedCompanyIds = $authUser?->getAllowedCompanyIds();
         $selectedCompanyIds = $this->normalizeList($request->input('company_id'));
 
-        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true, $authUser);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 
@@ -973,7 +1036,9 @@ class LogisticReportController extends Controller
                 $activeFilters['Nama PT'] = implode(', ', $companyNames);
             }
         }
-        if ($request->filled('nama_sales')) {
+        if ($isMarketingRestricted) {
+            $activeFilters['Nama Sales'] = $authUser->getPrimarySalesLabel();
+        } elseif ($request->filled('nama_sales')) {
             $activeFilters['Nama Sales'] = $request->input('nama_sales');
         }
         if ($request->filled('jenis_barang')) {
@@ -1059,8 +1124,9 @@ class LogisticReportController extends Controller
     public function exportExcel(Request $request)
     {
         self::ensureStockLinkColumns();
-        $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
-        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
+        $authUser = auth()->user();
+        $allowedCompanyIds = $authUser?->getAllowedCompanyIds();
+        $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true, $authUser);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\GenericExport;
 use App\Helpers\ExcelPreviewHelper;
 use App\Models\FeatureToggle;
+use App\Models\LogisticReport;
 use App\Models\MarketingDailyReport;
 use App\Models\MarketingManagementNote;
 use App\Models\MarketingVisitPlan;
@@ -57,7 +58,7 @@ class MarketingRekapanController extends Controller
         // Active Sales Users list (with areas & targets)
         $salesUsersCollection = $canViewAll
             ? User::where('is_active', true)
-                ->whereHas('roles', fn ($q) => $q->whereIn('name', ['Sales', 'sales', 'Marketing', 'marketing']))
+                ->whereHas('roles', fn ($q) => $q->whereIn('name', ['Sales', 'sales', 'Marketing', 'marketing', 'MARKETING']))
                 ->with(['marketingAreas', 'position'])
                 ->orderBy('name')
                 ->get()
@@ -191,9 +192,9 @@ class MarketingRekapanController extends Controller
         $rutinOverdue = $rutinItems->filter(fn ($i) => !$i['is_closed'] && $i['overdue_days'] > 0)->count();
         $rutinScheduled = max(0, $rutinTotal - $rutinDone);
 
-        // === REAL SALES & CHART ANALYTICS (SyncLogistikData + PO Terbit) ===
+        // === REAL SALES & CHART ANALYTICS (SyncLogistikData / LogisticReport + PO Terbit) ===
         $sixMonthStart = $monthCarbon->copy()->subMonths(5)->startOfMonth()->toDateString();
-        $parsedSalesRows = $this->loadParsedSalesRows($sixMonthStart, max($monthEnd, $today));
+        $parsedSalesRows = $this->loadParsedSalesRows($sixMonthStart, max($monthEnd, $today), $canViewAll ? null : $user);
         $outletCityMap = $this->buildOutletCityMap();
 
         // Map sales name -> user_id for matching SyncLogistikData
@@ -211,12 +212,15 @@ class MarketingRekapanController extends Controller
             $salesNameToUserId[mb_strtolower(trim($focusedUser->name))] = $focusedUser->id;
         }
 
-        // Load 6-month visit reports for trends & team ranking
-        $sixMonthReports = MarketingDailyReport::with(['outlet.marketingArea', 'user:id,name'])
+        // Load 6-month visit reports for trends & team ranking (strictly scoped to self when !canViewAll)
+        $sixMonthReportsQuery = MarketingDailyReport::with(['outlet.marketingArea', 'user:id,name'])
             ->where('visit_date', '>=', $sixMonthStart)
             ->where('visit_date', '<=', max($monthEnd, $today))
-            ->where(fn ($q) => $q->whereNull('activity_type')->orWhere('activity_type', 'Kunjungan'))
-            ->get();
+            ->where(fn ($q) => $q->whereNull('activity_type')->orWhere('activity_type', 'Kunjungan'));
+        if (!$canViewAll) {
+            $sixMonthReportsQuery->where('user_id', $user->id);
+        }
+        $sixMonthReports = $sixMonthReportsQuery->get();
 
         // Filter scope for Individu Dashboard
         $individuUserId = $canViewAll && !empty($filters['user_id'])
@@ -760,7 +764,7 @@ class MarketingRekapanController extends Controller
         return Inertia::render('Marketing/Rekapan', [
             'dashboard' => $dashboard,
             'individu' => $individuOverview,
-            'team' => $teamOverview,
+            'team' => $canViewAll ? $teamOverview : null,
             'trend7Days' => $trend7Days,
             'agenda' => [
                 'overdue' => $agendaOverdue,
@@ -771,13 +775,17 @@ class MarketingRekapanController extends Controller
             'todayPlans' => $todayPlans,
             'planDate' => $planDate,
             'ucRequests' => $ucRequests,
-            'managementNotes' => $managementNotes,
+            'managementNotes' => $canViewAll ? $managementNotes : [],
             'outlets' => $outlets,
             'potensiItems' => $potensiItems,
             'penagihanItems' => $penagihanItems,
             'rutinItems' => $rutinItems,
-            'salesEvaluation' => $salesEvaluation,
-            'salesUsers' => $salesUsersCollection->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
+            'salesEvaluation' => $canViewAll
+                ? $salesEvaluation
+                : $salesEvaluation->filter(fn ($r) => (int) $r['user_id'] === (int) $user->id)->values(),
+            'salesUsers' => $canViewAll
+                ? $salesUsersCollection->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values()
+                : [],
             'canViewAll' => $canViewAll,
             'canEvaluate' => $canEvaluate,
             'filters' => [
@@ -1063,27 +1071,49 @@ class MarketingRekapanController extends Controller
         return Excel::download(new GenericExport($rows, $headings), $filename);
     }
 
-    private function loadParsedSalesRows(string $fromDate, string $toDate): array
+    private function loadParsedSalesRows(string $fromDate, string $toDate, ?User $scopedUser = null): array
     {
-        if (!Schema::hasTable('sync_logistik_data')) {
-            return [];
-        }
-
         $out = [];
         try {
-            $rows = SyncLogistikData::select(['tanggal', 'nama_sales', 'pelanggan', 'grand_total', 'total'])->get();
-            foreach ($rows as $row) {
-                $iso = $this->parseFlexibleDate($row->tanggal);
-                if (!$iso || $iso < $fromDate || $iso > $toDate) {
-                    continue;
+            if (Schema::hasTable('sync_logistik_data')) {
+                $syncQuery = SyncLogistikData::select(['tanggal', 'nama_sales', 'pelanggan', 'grand_total', 'total']);
+                if ($scopedUser && $scopedUser->isMarketingScopedUser()) {
+                    $scopedUser->applySalesScope($syncQuery, 'nama_sales');
                 }
-                $amount = $this->parseAmount($row->grand_total ?: $row->total);
-                $out[] = [
-                    'date' => $iso,
-                    'sales_name' => (string) ($row->nama_sales ?? ''),
-                    'customer' => (string) ($row->pelanggan ?? ''),
-                    'amount' => $amount,
-                ];
+                foreach ($syncQuery->get() as $row) {
+                    $iso = $this->parseFlexibleDate($row->tanggal);
+                    if (!$iso || $iso < $fromDate || $iso > $toDate) {
+                        continue;
+                    }
+                    $amount = $this->parseAmount($row->grand_total ?: $row->total);
+                    $out[] = [
+                        'date' => $iso,
+                        'sales_name' => (string) ($row->nama_sales ?? ''),
+                        'customer' => (string) ($row->pelanggan ?? ''),
+                        'amount' => $amount,
+                    ];
+                }
+            }
+
+            if (empty($out) && Schema::hasTable('logistic_reports')) {
+                $lrQuery = LogisticReport::with('outlet:id,name')
+                    ->whereDate('tanggal', '>=', $fromDate)
+                    ->whereDate('tanggal', '<=', $toDate);
+                if ($scopedUser && $scopedUser->isMarketingScopedUser()) {
+                    $scopedUser->applySalesScope($lrQuery, 'nama_sales');
+                }
+                foreach ($lrQuery->get(['tanggal', 'nama_sales', 'outlet_id', 'total']) as $lr) {
+                    $iso = $lr->tanggal ? Carbon::parse($lr->tanggal)->toDateString() : null;
+                    if (!$iso) {
+                        continue;
+                    }
+                    $out[] = [
+                        'date' => $iso,
+                        'sales_name' => (string) ($lr->nama_sales ?? ''),
+                        'customer' => (string) ($lr->outlet?->name ?? ''),
+                        'amount' => (float) ($lr->total ?? 0),
+                    ];
+                }
             }
         } catch (\Throwable $e) {
             return [];
@@ -1273,8 +1303,11 @@ class MarketingRekapanController extends Controller
         if ($user->isSuperAdminUser() || $user->isAdminUser() || $user->isAdminMarketing()) {
             return true;
         }
+        if ($user->isMarketingScopedUser()) {
+            return false;
+        }
 
-        return FeatureToggle::userHasFeature($user, 'Rekap Marketing');
+        return false;
     }
 
     private function resolveFilters(Request $request, $user, bool $canViewAll): array

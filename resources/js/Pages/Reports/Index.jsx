@@ -112,12 +112,12 @@ const DesktopDetailView = ({ isDesktop, detailModal, onClose, renderDetailConten
     return <>{children}</>;
 };
 
-export default function Index({ tab = 'logistik', is_super_admin, global_target_value, global_annual_target_value, search, salesFilter, outletFilter, monthFilter, ptFilter, keteranganFilter, salesNames = [], outletNames = [], ptNames = [], keteranganNames = [], months: propMonths, reportData = { data: [] }, summary, summaryPesanan, summaryPiutang, summaryHutang }) {
+export default function Index({ tab = 'logistik', is_super_admin, is_marketing_restricted = false, global_target_value, global_annual_target_value, search, salesFilter, outletFilter, monthFilter, ptFilter, keteranganFilter, salesNames = [], outletNames = [], ptNames = [], keteranganNames = [], months: propMonths, reportData = { data: [] }, summary, summaryPesanan, summaryPiutang, summaryHutang }) {
     const reportRows = Array.isArray(reportData)
         ? reportData
         : (Array.isArray(reportData?.data) ? reportData.data : []);
     const authUser = usePage().props.auth.user;
-    const isSalesLocked = !!authUser.spreadsheet_sales_name;
+    const isSalesLocked = Boolean(is_marketing_restricted || authUser?.spreadsheet_sales_name);
     const [searchTerm, setSearchTerm] = useState(search || '');
     const [detailModal, setDetailModal] = useState({ isOpen: false, title: '', type: '', data: null });
     const [isDesktop, setIsDesktop] = useState(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
