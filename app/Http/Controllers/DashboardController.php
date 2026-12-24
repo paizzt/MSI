@@ -12,14 +12,62 @@ use App\Models\SyncPiutangData;
 use App\Models\SyncLogistikData;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 
 class DashboardController extends Controller
 {
+    /**
+     * Resolve the default landing route for a user.
+     * When the Dashboard toggle is disabled, send the user straight to Absensi first
+     * (falling back to other enabled menus only if Absensi is also disabled).
+     */
+    public static function resolveHomeRoute($user): string
+    {
+        if (!$user || $user->isSuperAdminUser() || \App\Models\FeatureToggle::userHasFeature($user, 'Dashboard')) {
+            return 'dashboard';
+        }
+
+        $candidates = [
+            ['feature' => 'Ambil Absensi', 'route' => 'absensi.index'],
+            ['feature' => 'Izin / Sakit', 'route' => 'absensi.pengajuan'],
+            ['feature' => 'Rekap Absensi', 'route' => 'absensi.rekap'],
+            ['feature' => 'Form Marketing', 'route' => 'marketing.index'],
+            ['feature' => 'Rekapan Marketing', 'route' => 'marketing.rekapan.index'],
+            ['feature' => 'Laporan Logistik', 'route' => 'logistic-reports.index'],
+            ['feature' => 'Dashboard Laporan', 'route' => 'reports.index'],
+            ['feature' => 'Pengajuan Direksi', 'route' => 'direksi.pengajuan'],
+            ['feature' => 'Riwayat Pengajuan Direksi', 'route' => 'direksi.riwayat'],
+            ['feature' => 'Purchase Direksi', 'route' => 'direksi.purchase'],
+            ['feature' => 'Marketing Support Direksi', 'route' => 'direksi.marketing-support'],
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (
+                Route::has($candidate['route'])
+                && \App\Models\FeatureToggle::userHasFeature($user, $candidate['feature'])
+            ) {
+                return $candidate['route'];
+            }
+        }
+
+        return 'profile.edit';
+    }
+
     public function index()
     {
         $user = Auth::user();
-        if ($user && !$user->isAdminUser() && !\App\Models\FeatureToggle::userHasFeature($user, 'Dashboard')) {
-            return redirect()->route('profile.edit');
+        if ($user && !$user->isSuperAdminUser() && !\App\Models\FeatureToggle::userHasFeature($user, 'Dashboard')) {
+            $targetRoute = self::resolveHomeRoute($user);
+            if ($targetRoute !== 'dashboard') {
+                $redirect = redirect()->route($targetRoute);
+                if (session()->has('error')) {
+                    $redirect->with('error', session('error'));
+                }
+                if (session()->has('success')) {
+                    $redirect->with('success', session('success'));
+                }
+                return $redirect;
+            }
         }
 
         $today = Carbon::today();
