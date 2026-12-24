@@ -34,6 +34,7 @@ export default function UpdatePreferencesForm({ className = '' }) {
         { key: 'Izin/Sakit', label: 'Izin/Sakit' },
         { key: 'Form Marketing', label: 'Form Marketing' },
         { key: 'Rekap Marketing', label: 'Rekap Marketing' },
+        { key: 'Rekapan', label: 'Rekapan (Marketing)' },
         { key: 'Cari Produk', label: 'Cari Produk' },
         { key: 'Form UC', label: 'Form UC' },
         { key: 'Riwayat UC', label: 'Riwayat UC' },

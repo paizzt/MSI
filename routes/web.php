@@ -203,6 +203,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/marketing/recap-all/pdf', [\App\Http\Controllers\MarketingRecapController::class, 'exportPdf'])->name('marketing.recap.pdf')->middleware('can.pdf');
     Route::get('/marketing/recap-all/excel', [\App\Http\Controllers\MarketingRecapController::class, 'exportExcel'])->name('marketing.recap.excel');
 
+    // Rekapan Marketing (Agenda Hari Ini, Monitoring PO, Janji Bayar, Follow Up & Evaluasi Manajemen)
+    Route::get('/marketing/rekapan', [\App\Http\Controllers\MarketingRekapanController::class, 'index'])->name('marketing.rekapan.index');
+    Route::put('/marketing/rekapan/{report}/monitoring', [\App\Http\Controllers\MarketingRekapanController::class, 'updateMonitoring'])->name('marketing.rekapan.update');
+    Route::put('/marketing/rekapan/{report}/evaluation', [\App\Http\Controllers\MarketingRekapanController::class, 'updateEvaluation'])->name('marketing.rekapan.evaluation');
+    Route::get('/marketing/rekapan/export-pdf', [\App\Http\Controllers\MarketingRekapanController::class, 'exportPdf'])->name('marketing.rekapan.export.pdf')->middleware('can.pdf');
+    Route::get('/marketing/rekapan/export-excel', [\App\Http\Controllers\MarketingRekapanController::class, 'exportExcel'])->name('marketing.rekapan.export.excel');
+
     // Modul Marketing
     Route::middleware(['can:view marketing'])->group(function() {
         Route::get('/marketing', [MarketingDailyReportController::class, 'index'])->name('marketing.index');

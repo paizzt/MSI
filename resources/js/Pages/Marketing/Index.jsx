@@ -31,6 +31,7 @@ import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import CustomDatePicker from '@/Components/CustomDatePicker';
 import CustomMonthPicker from '@/Components/CustomMonthPicker';
+import CurrencyInput from '@/Components/CurrencyInput';
 import SignaturePad from '@/Components/SignaturePad';
 import Modal from '@/Components/Modal';
 import OutletSuggestInput, {
@@ -83,6 +84,17 @@ export default function Index({
         pic_name: '',
         outlet_status: 'Prospek Lama',
         visit_type: 'Kunjungan Awal',
+        result_category: 'kunjungan_rutin',
+        estimated_value: '',
+        target_po_date: '',
+        po_status: 'prospek',
+        interested_products: '',
+        billing_amount: '',
+        promise_pay_date: '',
+        payment_status: 'menunggu',
+        follow_up_date: '',
+        follow_up_plan: '',
+        follow_up_status: 'terjadwal',
         issue_type: 'Tidak Ada Kendala',
         competitor_notes: '',
         visit_result: '',
@@ -762,7 +774,18 @@ export default function Index({
                                                     <InputLabel value="Jenis Kunjungan" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <CustomSelect
                                                         value={data.visit_type}
-                                                        onChange={(val) => setData('visit_type', val)}
+                                                        onChange={(val) => {
+                                                            setData((prev) => ({
+                                                                ...prev,
+                                                                visit_type: val,
+                                                                result_category:
+                                                                    val === 'Penagihan'
+                                                                        ? 'penagihan'
+                                                                        : val === 'Negosiasi'
+                                                                            ? 'potensi_penjualan'
+                                                                            : prev.result_category,
+                                                            }));
+                                                        }}
                                                         options={[
                                                             { value: 'Kunjungan Awal', label: 'Kunjungan Awal' },
                                                             { value: 'Follow Up', label: 'Follow Up' },
@@ -797,6 +820,168 @@ export default function Index({
                                                         placeholder="Nama kompetitor atau catatan (opsional)"
                                                     />
                                                 </div>
+                                            </div>
+                                        )}
+
+                                        {data.activity_type === 'Kunjungan' && (
+                                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <InputLabel value="Jenis Hasil Kunjungan (Masuk ke Rekapan & Monitoring)" className="text-xs font-bold text-slate-800 mb-0" />
+                                                        <p className="text-xs text-slate-500 mt-0.5">
+                                                            Pilih jalur tindak lanjut agar otomatis masuk ke dashboard Rekapan.
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    {[
+                                                        {
+                                                            value: 'potensi_penjualan',
+                                                            title: 'Potensi Penjualan',
+                                                            sub: 'Monitoring sampai PO',
+                                                        },
+                                                        {
+                                                            value: 'penagihan',
+                                                            title: 'Penagihan',
+                                                            sub: 'Monitoring janji bayar',
+                                                        },
+                                                        {
+                                                            value: 'kunjungan_rutin',
+                                                            title: 'Kunjungan Rutin',
+                                                            sub: 'Jadwal follow up',
+                                                        },
+                                                    ].map((opt) => {
+                                                        const active = data.result_category === opt.value;
+                                                        return (
+                                                            <button
+                                                                key={opt.value}
+                                                                type="button"
+                                                                onClick={() => setData('result_category', opt.value)}
+                                                                className={`text-left px-3.5 py-2.5 min-h-[52px] rounded-xl border transition-colors cursor-pointer ${
+                                                                    active
+                                                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                                                        : 'bg-white text-slate-800 border-slate-300 hover:border-slate-400'
+                                                                }`}
+                                                            >
+                                                                <div className="text-xs sm:text-sm font-bold leading-snug">{opt.title}</div>
+                                                                <div className={`text-[11px] mt-0.5 ${active ? 'text-white/90' : 'text-slate-500'}`}>
+                                                                    {opt.sub}
+                                                                </div>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {data.result_category === 'potensi_penjualan' && (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Estimasi Nilai Penjualan (Rp)" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CurrencyInput
+                                                                value={data.estimated_value}
+                                                                onChange={(val) => setData('estimated_value', val)}
+                                                                placeholder="0"
+                                                                className="min-h-[44px] rounded-xl text-sm bg-white tabular-nums"
+                                                            />
+                                                            <InputError message={errors.estimated_value} className="mt-1" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Target Tanggal PO" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CustomDatePicker
+                                                                value={data.target_po_date}
+                                                                onChange={(val) => setData('target_po_date', val)}
+                                                                placeholder="Pilih target tanggal PO"
+                                                                ariaLabel="Target Tanggal PO"
+                                                            />
+                                                            <InputError message={errors.target_po_date} className="mt-1" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Tahap Monitoring PO" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CustomSelect
+                                                                value={data.po_status}
+                                                                onChange={(val) => setData('po_status', val)}
+                                                                options={[
+                                                                    { value: 'prospek', label: 'Prospek' },
+                                                                    { value: 'penawaran', label: 'Penawaran' },
+                                                                    { value: 'negosiasi', label: 'Negosiasi' },
+                                                                    { value: 'po_terbit', label: 'PO Terbit' },
+                                                                ]}
+                                                            />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel htmlFor="interested_products" value="Produk yang Diminati" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <TextInput
+                                                                id="interested_products"
+                                                                className="block w-full min-h-[44px] bg-white text-sm"
+                                                                value={data.interested_products}
+                                                                onChange={(e) => setData('interested_products', e.target.value)}
+                                                                placeholder="Nama produk / alkes (opsional)"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {data.result_category === 'penagihan' && (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Nominal Tagihan (Rp)" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CurrencyInput
+                                                                value={data.billing_amount}
+                                                                onChange={(val) => setData('billing_amount', val)}
+                                                                placeholder="0"
+                                                                className="min-h-[44px] rounded-xl text-sm bg-white tabular-nums"
+                                                            />
+                                                            <InputError message={errors.billing_amount} className="mt-1" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Tanggal Janji Bayar" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CustomDatePicker
+                                                                value={data.promise_pay_date}
+                                                                onChange={(val) => setData('promise_pay_date', val)}
+                                                                placeholder="Pilih tanggal janji bayar"
+                                                                ariaLabel="Tanggal Janji Bayar"
+                                                            />
+                                                            <InputError message={errors.promise_pay_date} className="mt-1" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Status Pembayaran" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CustomSelect
+                                                                value={data.payment_status}
+                                                                onChange={(val) => setData('payment_status', val)}
+                                                                options={[
+                                                                    { value: 'menunggu', label: 'Menunggu Bayar' },
+                                                                    { value: 'sebagian', label: 'Bayar Sebagian' },
+                                                                    { value: 'lunas', label: 'Lunas' },
+                                                                ]}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {data.result_category === 'kunjungan_rutin' && (
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                                                        <div className="min-w-0">
+                                                            <InputLabel value="Jadwal Follow Up Berikutnya" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <CustomDatePicker
+                                                                value={data.follow_up_date}
+                                                                onChange={(val) => setData('follow_up_date', val)}
+                                                                placeholder="Pilih tanggal follow up"
+                                                                ariaLabel="Jadwal Follow Up Berikutnya"
+                                                            />
+                                                            <InputError message={errors.follow_up_date} className="mt-1" />
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <InputLabel htmlFor="follow_up_plan" value="Rencana Follow Up" className="text-xs font-semibold text-slate-700 mb-1" />
+                                                            <TextInput
+                                                                id="follow_up_plan"
+                                                                className="block w-full min-h-[44px] bg-white text-sm"
+                                                                value={data.follow_up_plan}
+                                                                onChange={(e) => setData('follow_up_plan', e.target.value)}
+                                                                placeholder="Mis. Kirim penawaran ulang / kunjungi kembali"
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
 

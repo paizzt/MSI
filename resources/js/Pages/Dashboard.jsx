@@ -60,6 +60,8 @@ export default function Dashboard({ auth, stats, isAdmin }) {
             'Izin/Sakit': { title: '', value: 'Izin/Sakit', icon: FileText, color: 'red', action: () => router.visit(route('absensi.pengajuan')) },
             'Form Marketing': { title: '', value: 'Form Sales', icon: Briefcase, color: 'blue', action: () => router.visit(route('marketing.index')) },
             'Rekap Marketing': { title: 'Rekap Sales (Hari Ini)', value: stats.marketing_visits_today || 0, icon: FileSpreadsheet, color: 'slate', action: () => router.visit(route('marketing.recap.index')) },
+            'Rekapan': { title: '', value: 'Rekapan Marketing', icon: ClipboardList, color: 'emerald', action: () => router.visit(route('marketing.rekapan.index')) },
+            'Rekapan Marketing': { title: '', value: 'Rekapan Marketing', icon: ClipboardList, color: 'emerald', action: () => router.visit(route('marketing.rekapan.index')) },
             'Cari Produk': { title: '', value: 'Cari Produk', icon: Search, color: 'slate', action: () => router.visit(route('marketing.products.index')) },
             'Form UC': { title: '', value: 'Form UC', icon: CreditCard, color: 'emerald', action: () => router.visit(route('requests.uc.index')) },
             'Riwayat UC': { title: '', value: 'Riwayat UC', icon: FileClock, color: 'emerald', action: () => router.visit(route('requests.uc.history')) },

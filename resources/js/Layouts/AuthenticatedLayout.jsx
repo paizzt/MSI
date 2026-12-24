@@ -271,6 +271,7 @@ export default function Authenticated({ user, header, children }) {
             children: [
                 { name: 'Form Marketing', href: route('marketing.index'), active: url === '/marketing', show: hasFeature('Form Marketing') },
                 { name: 'Rekap Marketing', href: route('marketing.recap.index'), active: url.startsWith('/marketing/recap-all'), show: hasFeature('Rekap Marketing') },
+                { name: 'Rekapan', href: route('marketing.rekapan.index'), active: url.startsWith('/marketing/rekapan'), show: hasFeature('Rekapan Marketing') },
                 { name: 'Cari Produk', href: route('marketing.products.index'), active: url.startsWith('/marketing/products'), show: hasFeature('Cari Produk') },
             ]
         },
@@ -694,6 +695,7 @@ export default function Authenticated({ user, header, children }) {
                         'Marketing Support Direksi': 'Marketing Support',
                         'Riwayat Pengajuan Direksi': 'Riwayat Pengajuan',
                         'Laporan Logistik': 'Penjualan',
+                        'Rekapan Marketing': 'Rekapan',
                     };
                     const prefs = rawPrefs.map(p => keyMap[p] || p);
                     
