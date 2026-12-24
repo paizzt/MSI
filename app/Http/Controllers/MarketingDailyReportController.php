@@ -23,7 +23,7 @@ class MarketingDailyReportController extends Controller
     {
         $user = Auth::user();
         $userId = $user->id;
-        $outlets = Outlet::orderBy('name')->get();
+        $outlets = Outlet::with(['marketingArea', 'mappings'])->orderBy('name')->get();
         
         $reports = MarketingDailyReport::with('outlet')
             ->where('user_id', $userId)
@@ -214,15 +214,43 @@ class MarketingDailyReportController extends Controller
                 }
             }
 
-            $outletId = $request->outlet_id;
-            if ($request->filled('outlet_name')) {
-                $outletName = $request->outlet_name;
-                $mapping = \App\Models\OutletMapping::where('raw_name', $outletName)->with('outlet')->first();
-                if ($mapping && $mapping->outlet) {
-                    $outletName = $mapping->outlet->name;
+            $outletId = null;
+            $normalizedOutletType = $this->normalizeOutletType($request->outlet_type);
+            $rawOutletName = trim((string) ($request->outlet_name ?? ''));
+
+            if ($request->filled('outlet_id')) {
+                $existingById = \App\Models\Outlet::find($request->outlet_id);
+                if ($existingById) {
+                    if ($rawOutletName === '' || mb_strtoupper(trim($existingById->name)) === mb_strtoupper($rawOutletName)) {
+                        $outletId = $existingById->id;
+                    }
                 }
-                $outlet = \App\Models\Outlet::firstOrCreate(['name' => mb_strtoupper($outletName)]);
-                $outletId = $outlet->id;
+            }
+
+            if (!$outletId && $rawOutletName !== '') {
+                $mapping = \App\Models\OutletMapping::whereRaw('LOWER(TRIM(raw_name)) = ?', [mb_strtolower($rawOutletName)])
+                    ->with('outlet')
+                    ->first();
+
+                if ($mapping && $mapping->outlet) {
+                    $outletId = $mapping->outlet->id;
+                } else {
+                    $upperName = mb_strtoupper($rawOutletName);
+                    $existingOutlet = \App\Models\Outlet::whereRaw('UPPER(TRIM(name)) = ?', [$upperName])->first();
+
+                    if ($existingOutlet) {
+                        $outletId = $existingOutlet->id;
+                    } else {
+                        $outlet = \App\Models\Outlet::create([
+                            'name' => $upperName,
+                            'type' => $normalizedOutletType ?: null,
+                            'pic_name' => $request->filled('pic_name') ? trim((string) $request->pic_name) : null,
+                            'pic_position' => $request->filled('pic_position') ? trim((string) $request->pic_position) : null,
+                            'phone' => $request->filled('pic_phone') ? trim((string) $request->pic_phone) : null,
+                        ]);
+                        $outletId = $outlet->id;
+                    }
+                }
             }
 
             MarketingDailyReport::create([
@@ -251,6 +279,31 @@ class MarketingDailyReportController extends Controller
             \Illuminate\Support\Facades\Log::error('Marketing Store Error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
             return redirect()->back()->with('error', 'Terjadi kesalahan sistem saat menyimpan laporan. Silakan coba lagi.');
         }
+    }
+
+    private function normalizeOutletType(?string $value): ?string
+    {
+        $raw = mb_strtoupper(trim((string) $value));
+        if ($raw === '') {
+            return null;
+        }
+        if (str_contains($raw, 'RUMAH SAKIT') || $raw === 'RS' || str_starts_with($raw, 'RS ')) {
+            return 'RS';
+        }
+        if (str_contains($raw, 'DINKES') || str_contains($raw, 'DINAS KESEHATAN')) {
+            return 'DINKES';
+        }
+        if (str_contains($raw, 'KLINIK')) {
+            return 'KLINIK';
+        }
+        if (str_contains($raw, 'APOTEK')) {
+            return 'APOTEK';
+        }
+        if (str_contains($raw, 'LAINNYA')) {
+            return 'LAINNYA';
+        }
+
+        return $raw;
     }
 
     private function parseNumericAmount($value): float

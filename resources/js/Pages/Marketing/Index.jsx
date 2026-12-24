@@ -1,10 +1,29 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import ExportDropdown from '@/Components/ExportDropdown';
 import { Head, useForm, usePage, Link } from '@inertiajs/react';
-import { Target, Building, MapPin, Download, X } from 'lucide-react';
+import {
+    Target,
+    Building2,
+    MapPin,
+    Download,
+    X,
+    Calendar,
+    Clock,
+    Camera,
+    Upload,
+    Copy,
+    Search,
+    CheckCircle2,
+    FileText,
+    RotateCcw,
+    ArrowUpRight,
+    ClipboardList,
+    Briefcase,
+    User as UserIcon,
+} from 'lucide-react';
 import Swal from 'sweetalert2';
 import axios from 'axios';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CustomSelect from '@/Components/CustomSelect';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
@@ -13,6 +32,9 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import CustomDatePicker from '@/Components/CustomDatePicker';
 import SignaturePad from '@/Components/SignaturePad';
 import Modal from '@/Components/Modal';
+import OutletSuggestInput, {
+    mapMasterTypeToMarketingLabel,
+} from '@/Components/OutletSuggestInput';
 import { compressImageFile } from '@/Utils/imageUpload';
 
 const getLocalToday = () => {
@@ -20,11 +42,38 @@ const getLocalToday = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function Index({ auth, outlets, reports, target, allTargets, realization, spreadsheet, isAdminMarketing, sales_users }) {
-    const { data, setData, post, processing, errors, reset, transform } = useForm({
+const getLocalTime = () => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const OUTLET_TYPE_OPTIONS = [
+    { value: '', label: 'Pilih jenis outlet' },
+    { value: 'RS (Rumah Sakit)', label: 'RS (Rumah Sakit)' },
+    { value: 'Dinas Kesehatan (DINKES)', label: 'Dinas Kesehatan (DINKES)' },
+    { value: 'Klinik', label: 'Klinik' },
+    { value: 'Apotek', label: 'Apotek' },
+    { value: 'Lainnya', label: 'Lainnya' },
+];
+
+export default function Index({
+    auth,
+    outlets = [],
+    reports = [],
+    target,
+    allTargets = [],
+    realization = { visits: 0, transactions: 0 },
+    spreadsheet,
+    isAdminMarketing,
+    sales_users = [],
+}) {
+    const user = usePage().props.auth.user;
+    const { flash } = usePage().props;
+
+    const { data, setData, post, processing, errors, reset, clearErrors, transform } = useForm({
         activity_type: 'Kunjungan',
         visit_date: getLocalToday(),
-        visit_time: new Date().toTimeString().split(' ')[0].substring(0, 5),
+        visit_time: getLocalTime(),
         outlet_type: '',
         outlet_name: '',
         outlet_id: '',
@@ -40,14 +89,16 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
         photos: null,
     });
 
-
     const [activeTab, setActiveTab] = useState('laporan');
     const [outletSearch, setOutletSearch] = useState('');
+    const [reportSearch, setReportSearch] = useState('');
     const [expandedTypes, setExpandedTypes] = useState([]);
     const [selectedTarget, setSelectedTarget] = useState(null);
     const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
     const [selectedPhotoName, setSelectedPhotoName] = useState('');
-    const user = usePage().props.auth.user;
+    const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
+    const [signatureResetKey, setSignatureResetKey] = useState(0);
+    const photoInputRef = useRef(null);
 
     const currentTargetDate = new Date();
     const currentTargetYear = currentTargetDate.getFullYear();
@@ -56,7 +107,14 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
     const initialTargetLastDay = new Date(currentTargetYear, currentTargetDate.getMonth() + 1, 0).getDate();
     const initialTargetEndDate = `${currentTargetYear}-${currentTargetMonth}-${String(initialTargetLastDay).padStart(2, '0')}`;
 
-    const { data: targetData, setData: setTargetData, post: postTarget, processing: targetProcessing, errors: targetErrors, reset: resetTarget } = useForm({
+    const {
+        data: targetData,
+        setData: setTargetData,
+        post: postTarget,
+        processing: targetProcessing,
+        errors: targetErrors,
+        reset: resetTarget,
+    } = useForm({
         user_id: isAdminMarketing ? '' : user.id,
         start_date: initialTargetStartDate,
         end_date: initialTargetEndDate,
@@ -66,6 +124,71 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
 
     const [isCopyingLastTarget, setIsCopyingLastTarget] = useState(false);
 
+    useEffect(() => {
+        return () => {
+            if (photoPreviewUrl) {
+                URL.revokeObjectURL(photoPreviewUrl);
+            }
+        };
+    }, [photoPreviewUrl]);
+
+    const clearPhotoSelection = () => {
+        if (photoPreviewUrl) {
+            URL.revokeObjectURL(photoPreviewUrl);
+        }
+        setPhotoPreviewUrl('');
+        setSelectedPhotoName('');
+        setData('photos', null);
+        if (photoInputRef.current) {
+            photoInputRef.current.value = '';
+        }
+    };
+
+    const handleResetForm = () => {
+        reset();
+        clearErrors();
+        setData((prev) => ({
+            ...prev,
+            visit_date: getLocalToday(),
+            visit_time: getLocalTime(),
+        }));
+        clearPhotoSelection();
+        setSignatureResetKey((prev) => prev + 1);
+    };
+
+    const handleSelectMasterOutlet = (outlet) => {
+        if (!outlet) return;
+        const mappedType = mapMasterTypeToMarketingLabel(outlet.type);
+        setData((prev) => {
+            const switchedLinkedOutlet = Boolean(prev.outlet_id) && String(prev.outlet_id) !== String(outlet.id);
+            return {
+                ...prev,
+                outlet_id: outlet.id,
+                outlet_name: outlet.name || '',
+                outlet_type: mappedType || (switchedLinkedOutlet ? '' : prev.outlet_type),
+                pic_name: outlet.pic_name || (switchedLinkedOutlet ? '' : prev.pic_name),
+                pic_phone: outlet.phone || (switchedLinkedOutlet ? '' : prev.pic_phone),
+                pic_position: outlet.pic_position || (switchedLinkedOutlet ? '' : prev.pic_position),
+            };
+        });
+    };
+
+    const handleOutletTextChange = (nextText) => {
+        setData((prev) => ({
+            ...prev,
+            outlet_name: nextText,
+            outlet_id: '',
+        }));
+    };
+
+    const handleClearOutlet = () => {
+        setData((prev) => ({
+            ...prev,
+            outlet_id: '',
+            outlet_name: '',
+        }));
+    };
+
     const copyLastTarget = async () => {
         const userId = targetData.user_id || user.id;
         if (!userId) {
@@ -73,7 +196,7 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                 title: 'Pilih Sales',
                 text: 'Silakan pilih nama sales terlebih dahulu.',
                 icon: 'warning',
-                confirmButtonColor: '#3b82f6',
+                confirmButtonColor: '#1F6E43',
             });
             return;
         }
@@ -82,37 +205,34 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
             setIsCopyingLastTarget(true);
             const response = await axios.get(route('marketing.target.last', { user_id: userId }));
             if (response.data && response.data.target_outlets) {
-                let outlets = response.data.target_outlets;
-                if (typeof outlets === 'string') {
+                let lastOutlets = response.data.target_outlets;
+                if (typeof lastOutlets === 'string') {
                     try {
-                        outlets = JSON.parse(outlets);
+                        lastOutlets = JSON.parse(lastOutlets);
                     } catch (e) {
-                        outlets = [];
+                        lastOutlets = [];
                     }
                 }
 
-                // Convert numeric string IDs to integers while preserving custom string outlet names
-                const parsedOutlets = Array.isArray(outlets)
-                    ? outlets.map(id => (/^\d+$/.test(String(id).trim()) ? parseInt(id, 10) : String(id)))
+                const parsedOutlets = Array.isArray(lastOutlets)
+                    ? lastOutlets.map((id) => (/^\d+$/.test(String(id).trim()) ? parseInt(id, 10) : String(id)))
                     : [];
 
                 if (parsedOutlets.length > 0) {
                     setTargetData('target_outlets', parsedOutlets);
                     Swal.fire({
-                        title: 'Berhasil',
+                        title: 'Berhasil Disalin',
                         text: `Berhasil menyalin ${parsedOutlets.length} outlet dari target sebelumnya.`,
                         icon: 'success',
-                        toast: true,
-                        position: 'top-end',
                         showConfirmButton: false,
-                        timer: 3000
+                        timer: 1800,
                     });
                 } else {
                     Swal.fire({
                         title: 'Info',
                         text: 'Target sebelumnya tidak memiliki outlet yang dipilih.',
                         icon: 'info',
-                        confirmButtonColor: '#3b82f6',
+                        confirmButtonColor: '#1F6E43',
                     });
                 }
             } else {
@@ -120,27 +240,26 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                     title: 'Tidak Ada Target',
                     text: 'Tidak ditemukan data target pada bulan sebelumnya.',
                     icon: 'info',
-                    confirmButtonColor: '#3b82f6',
+                    confirmButtonColor: '#1F6E43',
                 });
             }
         } catch (error) {
             console.error('Error fetching last target:', error);
             Swal.fire({
-                title: 'Error',
+                title: 'Gagal',
                 text: 'Gagal mengambil target bulan lalu.',
                 icon: 'error',
-                confirmButtonColor: '#3b82f6',
+                confirmButtonColor: '#9c1a1c',
             });
         } finally {
             setIsCopyingLastTarget(false);
         }
     };
 
-
     const handleOutletToggle = (outletId) => {
         let currentOutlets = [...targetData.target_outlets];
         if (currentOutlets.includes(outletId)) {
-            currentOutlets = currentOutlets.filter(id => id !== outletId);
+            currentOutlets = currentOutlets.filter((id) => id !== outletId);
         } else {
             currentOutlets.push(outletId);
         }
@@ -151,43 +270,70 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
         e.preventDefault();
         postTarget(route('marketing.target.store'), {
             preserveScroll: true,
-            onSuccess: () => resetTarget('target_outlets')
+            onSuccess: () => resetTarget('target_outlets'),
         });
     };
 
-    // Group outlets by type
-    const groupedOutlets = outlets
-        .filter(outlet => {
-            if (!outletSearch) return true;
-            const searchLower = outletSearch.toLowerCase();
-            return (outlet.name && outlet.name.toLowerCase().includes(searchLower)) ||
-                (outlet.city && outlet.city.toLowerCase().includes(searchLower));
-        })
-        .reduce((acc, outlet) => {
-            const type = outlet.type || 'Lainnya';
-            if (!acc[type]) acc[type] = [];
-            acc[type].push(outlet);
-            return acc;
-        }, {});
+    const groupedOutlets = useMemo(() => {
+        const searchLower = outletSearch.trim().toLowerCase();
+        return (outlets || [])
+            .filter((outlet) => {
+                if (!searchLower) return true;
+                const city = outlet.marketing_area?.name || outlet.city || '';
+                return (
+                    (outlet.name && outlet.name.toLowerCase().includes(searchLower)) ||
+                    city.toLowerCase().includes(searchLower)
+                );
+            })
+            .reduce((acc, outlet) => {
+                const type = outlet.type || 'Lainnya';
+                if (!acc[type]) acc[type] = [];
+                acc[type].push(outlet);
+                return acc;
+            }, {});
+    }, [outlets, outletSearch]);
 
-    const { flash } = usePage().props;
+    const filteredReports = useMemo(() => {
+        const q = reportSearch.trim().toLowerCase();
+        if (!q) return reports || [];
+        return (reports || []).filter((r) => {
+            const haystack = [
+                r.outlet?.name,
+                r.pic_name,
+                r.activity_type,
+                r.visit_type,
+                r.issue_type,
+                r.visit_result,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            return haystack.includes(q);
+        });
+    }, [reports, reportSearch]);
 
     useEffect(() => {
         if (flash?.success) {
             Swal.fire({
-                title: 'Berhasil!',
+                title: 'Berhasil',
                 text: flash.success,
                 icon: 'success',
-                confirmButtonColor: '#3b82f6',
-                customClass: { popup: 'rounded-2xl' }
+                confirmButtonColor: '#1F6E43',
             });
             reset();
-            setSelectedPhotoName('');
+            setData((prev) => ({
+                ...prev,
+                visit_date: getLocalToday(),
+                visit_time: getLocalTime(),
+            }));
+            clearPhotoSelection();
+            setSignatureResetKey((prev) => prev + 1);
         } else if (flash?.error) {
             Swal.fire({
-                title: 'Gagal!',
+                title: 'Gagal',
                 text: flash.error,
                 icon: 'error',
+                confirmButtonColor: '#9c1a1c',
             });
         }
     }, [flash]);
@@ -196,8 +342,8 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
         e.preventDefault();
         if (isCompressingPhoto) return;
 
-        transform((data) => {
-            const newData = { ...data };
+        transform((formData) => {
+            const newData = { ...formData };
             if (newData.signature && typeof newData.signature === 'string' && newData.signature.startsWith('data:image')) {
                 try {
                     const arr = newData.signature.split(',');
@@ -210,7 +356,7 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                     }
                     newData.signature = new File([u8arr], 'signature.png', { type: mime });
                 } catch (err) {
-                    console.error("Signature conversion error", err);
+                    console.error('Signature conversion error', err);
                 }
             }
             return newData;
@@ -225,19 +371,22 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
     const handlePhotoChange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) {
-            setData('photos', null);
-            setSelectedPhotoName('');
+            clearPhotoSelection();
             return;
         }
 
-        const isKnownImage = Boolean(file.type?.startsWith('image/') || file.name?.match(/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i));
+        const isKnownImage = Boolean(
+            file.type?.startsWith('image/') ||
+                file.name?.match(/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i)
+        );
         if (!isKnownImage && file.size > 4 * 1024 * 1024) {
             Swal.fire({
                 icon: 'warning',
                 title: 'Ukuran File Terlalu Besar',
-                text: 'Ukuran foto/file ini lebih dari 4MB dan format tidak didukung. Mohon gunakan foto JPG/PNG.',
+                text: 'Ukuran foto lebih dari 4 MB dan format tidak didukung. Gunakan foto JPG atau PNG.',
+                confirmButtonColor: '#1F6E43',
             });
-            e.target.value = null;
+            e.target.value = '';
             return;
         }
 
@@ -245,6 +394,10 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
         setSelectedPhotoName(file.name);
         try {
             const processed = await compressImageFile(file, { maxDimension: 1200, quality: 0.8 });
+            if (photoPreviewUrl) {
+                URL.revokeObjectURL(photoPreviewUrl);
+            }
+            setPhotoPreviewUrl(URL.createObjectURL(processed));
             setData('photos', processed);
             setSelectedPhotoName(processed.name);
         } catch (err) {
@@ -253,10 +406,9 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                 icon: 'error',
                 title: 'Gagal Memproses Foto',
                 text: 'Gagal memproses foto yang dipilih. Silakan gunakan foto lain.',
+                confirmButtonColor: '#9c1a1c',
             });
-            e.target.value = null;
-            setData('photos', null);
-            setSelectedPhotoName('');
+            clearPhotoSelection();
         } finally {
             setIsCompressingPhoto(false);
         }
@@ -264,238 +416,350 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
 
     const formatRupiah = (value) => {
         if (!value) return 'Rp 0';
-        return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(value);
+        return new Intl.NumberFormat('id-ID', {
+            style: 'currency',
+            currency: 'IDR',
+            minimumFractionDigits: 0,
+        }).format(value);
     };
+
+    const visitProgressPct =
+        target?.target_visits > 0
+            ? Math.round(((realization?.visits || 0) / target.target_visits) * 100)
+            : 0;
+    const salesProgressPct =
+        spreadsheet?.monthly_target > 0
+            ? Math.round(((spreadsheet?.total_monthly || 0) / spreadsheet.monthly_target) * 100)
+            : 0;
+
+    const tabs = [
+        { key: 'laporan', label: 'Form Laporan', icon: FileText },
+        { key: 'target', label: 'Target Bulanan', icon: Target },
+        { key: 'rekap_laporan', label: 'Rekap Laporan', icon: ClipboardList, count: reports.length },
+        { key: 'rekap_target', label: 'Rekap Target', icon: Calendar, count: allTargets.length },
+    ];
+
+    const recentReports = (reports || []).slice(0, 8);
 
     return (
         <AuthenticatedLayout
-            user={usePage().props.auth.user}
-            header={<h2 className="font-bold text-2xl text-gray-800 leading-tight">Modul Marketing</h2>}
+            user={user}
+            header={<h2 className="font-bold text-xl sm:text-2xl text-slate-900 leading-tight">Modul Marketing</h2>}
         >
             <Head title="Marketing" />
 
-            <div className="pb-6 pt-0 space-y-4 sm:space-y-6 lg:space-y-8 min-w-0 max-w-full">
-
-                {/* Target vs Realization */}
-                <div className="min-w-0">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5 lg:gap-6">
-                        {/* Card 1: Target Kunjungan Bulanan (Merged) */}
-                        <div className="bg-blue-600 rounded-2xl p-4 sm:p-6 shadow-sm border border-blue-700 hover:bg-blue-700 transition-colors min-w-0">
-                            <div className="flex items-center gap-3 sm:gap-4 mb-3 sm:mb-4 min-w-0">
-                                <div className="min-w-[44px] h-11 sm:min-w-[48px] sm:h-12 px-2 rounded-2xl flex items-center justify-center bg-white text-blue-700 shadow-sm font-bold text-xs sm:text-sm shrink-0 tabular-nums">
-                                    {target?.target_visits > 0 ? Math.round((realization.visits / target.target_visits) * 100) : 0}%
+            <div className="pb-8 pt-0 space-y-5 sm:space-y-6 min-w-0 max-w-full">
+                {/* Ringkasan Capaian */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+                    <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm min-w-0">
+                        <div className="flex items-start justify-between gap-3 mb-3.5">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                    <Target className="w-5 h-5" aria-hidden="true" />
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-xs sm:text-sm font-semibold text-blue-100 truncate">Target Kunjungan Bulanan</p>
-                                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
-                                        <h3 className="text-xl sm:text-2xl font-black text-white tabular-nums">{realization.visits}</h3>
-                                        <span className="text-blue-100 text-xs sm:text-sm">/ {target?.target_visits || 0} Outlet</span>
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                        Target Kunjungan Bulanan
+                                    </p>
+                                    <div className="flex flex-wrap items-baseline gap-x-2 mt-0.5">
+                                        <span className="text-2xl font-bold text-slate-900 tabular-nums">
+                                            {realization?.visits || 0}
+                                        </span>
+                                        <span className="text-sm font-medium text-slate-500 tabular-nums">
+                                            / {target?.target_visits || 0} Outlet
+                                        </span>
                                     </div>
                                 </div>
                             </div>
-
-                            <div className="flex justify-between items-center text-xs text-blue-100 mb-1.5 sm:mb-2">
-                                <span>Realisasi Kunjungan</span>
-                                <span className="font-bold text-white tabular-nums">
-                                    {target?.target_visits > 0 ? Math.round((realization.visits / target.target_visits) * 100) : 0}%
-                                </span>
-                            </div>
-                            <div className="w-full bg-blue-800 rounded-full h-2 sm:h-2.5 overflow-hidden">
-                                <div
-                                    className="bg-white h-full rounded-full transition-all duration-500"
-                                    style={{ width: `${Math.min(100, target?.target_visits > 0 ? (realization.visits / target.target_visits) * 100 : 0)}%` }}
-                                ></div>
-                            </div>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                                {visitProgressPct}%
+                            </span>
                         </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                            <div
+                                className="bg-blue-600 h-full rounded-full transition-all duration-500"
+                                style={{ width: `${Math.min(100, visitProgressPct)}%` }}
+                            />
+                        </div>
+                    </div>
 
-                        {/* Card ke-2: Total Penjualan Perbulan */}
-                        <Link href={route('reports.index')} className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-200 hover:border-emerald-500 transition-colors block min-w-0">
-                            <div className="flex items-center gap-3 sm:gap-4 mb-3 sm:mb-4 min-w-0">
-                                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center bg-emerald-600 text-white shadow-sm font-bold text-xs sm:text-sm shrink-0 tabular-nums">
-                                    {spreadsheet?.monthly_target > 0
-                                        ? Math.round(((spreadsheet?.total_monthly || 0) / spreadsheet.monthly_target) * 100)
-                                        : 0}%
+                    <Link
+                        href={route('reports.index')}
+                        className="group bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 hover:border-blue-600 shadow-sm transition-colors block min-w-0"
+                    >
+                        <div className="flex items-start justify-between gap-3 mb-3.5">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                                    <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                    <p className="text-xs sm:text-sm font-semibold text-gray-500 truncate">Total Penjualan Perbulan</p>
-                                    <h3 className="text-base sm:text-2xl font-black text-gray-800 break-words leading-tight tabular-nums">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                        Total Penjualan Bulan Ini
+                                    </p>
+                                    <h3 className="text-lg sm:text-2xl font-bold text-slate-900 break-words leading-tight tabular-nums mt-0.5">
                                         Rp {new Intl.NumberFormat('id-ID').format(spreadsheet?.total_monthly || 0)}
                                     </h3>
                                     {spreadsheet?.monthly_target > 0 && (
-                                        <p className="text-xs text-gray-500 font-medium mt-0.5 break-words">
-                                            Target: <span className="font-bold text-emerald-700 tabular-nums">Rp {new Intl.NumberFormat('id-ID').format(spreadsheet.monthly_target)}</span>
+                                        <p className="text-xs text-slate-500 font-medium mt-0.5 tabular-nums">
+                                            Target: <span className="font-semibold text-slate-700">Rp {new Intl.NumberFormat('id-ID').format(spreadsheet.monthly_target)}</span>
                                         </p>
                                     )}
                                 </div>
                             </div>
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold tabular-nums shrink-0">
+                                {Math.min(100, salesProgressPct)}%
+                            </span>
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                            <div
+                                className="bg-emerald-600 h-full rounded-full transition-all duration-500"
+                                style={{ width: `${Math.min(100, salesProgressPct)}%` }}
+                            />
+                        </div>
+                    </Link>
+                </div>
 
-                            <div className="flex justify-between items-center text-xs text-gray-500 mb-1.5 sm:mb-2">
-                                <span>Progres Pencapaian</span>
-                                <span className="font-bold text-gray-700 tabular-nums">
-                                    {spreadsheet?.monthly_target > 0
-                                        ? Math.min(100, Math.round(((spreadsheet?.total_monthly || 0) / spreadsheet.monthly_target) * 100))
-                                        : 0}%
-                                </span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2 sm:h-2.5 overflow-hidden">
-                                <div
-                                    className="bg-emerald-500 h-full rounded-full transition-all duration-1000"
-                                    style={{
-                                        width: `${spreadsheet?.monthly_target > 0
-                                            ? Math.min(100, ((spreadsheet?.total_monthly || 0) / spreadsheet.monthly_target) * 100)
-                                            : 0}%`
-                                    }}
-                                ></div>
-                            </div>
-                        </Link>
+                {/* Tab Navigasi Utama */}
+                <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+                    <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap gap-1.5 w-full sm:w-auto">
+                        {tabs.map((tab) => {
+                            const Icon = tab.icon;
+                            const isActive = activeTab === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab.key)}
+                                    className={`inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                                        isActive
+                                            ? 'bg-blue-600 text-white shadow-sm'
+                                            : 'bg-white text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{tab.label}</span>
+                                    {typeof tab.count === 'number' && (
+                                        <span
+                                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
+                                                isActive
+                                                    ? 'bg-blue-700 text-white'
+                                                    : 'bg-slate-100 text-slate-600'
+                                            }`}
+                                        >
+                                            {tab.count}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
 
-                {/* Tab Navigation (Dropdown) */}
-                <div className="w-full sm:w-72">
-                    <CustomSelect
-                        value={activeTab}
-                        onChange={(val) => setActiveTab(val)}
-                        options={[
-                            { value: 'laporan', label: 'Laporan Harian' },
-                            { value: 'target', label: 'Target Bulanan' },
-                            { value: 'rekap_laporan', label: 'Rekap Laporan' },
-                            { value: 'rekap_target', label: 'Rekap Target' }
-                        ]}
-                    />
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8 min-w-0">
-
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 min-w-0 items-start">
                     {/* Form Laporan Harian */}
                     {activeTab === 'laporan' && (
                         <div className="lg:col-span-2 min-w-0">
-                            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 min-w-0">
-                                <h3 className="font-bold text-base sm:text-lg text-gray-800 mb-3 sm:mb-5 border-b border-gray-100 pb-3 sm:pb-4">
-                                    Form Laporan Harian
-                                </h3>
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+                                <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="font-bold text-base sm:text-lg text-slate-900">
+                                            Form Laporan Harian
+                                        </h3>
+                                        <p className="text-xs text-slate-600 mt-0.5">
+                                            Catat kunjungan outlet atau aktivitas operasional harian.
+                                        </p>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+                                        <UserIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+                                        <span className="truncate max-w-[180px]">{user.name}</span>
+                                    </span>
+                                </div>
 
-                                <form onSubmit={submit} className="space-y-4 sm:space-y-5 min-w-0">
-                                    <p className="text-xs sm:text-sm text-gray-500">Lengkapi detail kunjungan lapangan atau aktivitas kantor di bawah ini.</p>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-                                        <div className="min-w-0">
-                                            <InputLabel value="Nama Sales" />
-                                            <TextInput
-                                                className="mt-1 block w-full bg-gray-100 text-gray-600 text-sm"
-                                                value={user.name}
-                                                disabled
-                                            />
+                                <form onSubmit={submit} className="p-4 sm:p-6 space-y-6 min-w-0">
+                                    {/* Bagian 1: Aktivitas & Waktu */}
+                                    <section className="space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                                                1
+                                            </span>
+                                            <h4 className="text-sm font-bold text-slate-900">
+                                                Aktivitas & Waktu
+                                            </h4>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 min-w-0">
-                                            <div className="min-w-0">
-                                                <InputLabel value="Tanggal" />
+
+                                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                            <div className="md:col-span-5 min-w-0">
+                                                <InputLabel value="Jenis Aktivitas" className="text-xs font-semibold text-slate-700 mb-1.5" />
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    {['Kunjungan', 'Non-Kunjungan'].map((typeOpt) => {
+                                                        const active = data.activity_type === typeOpt;
+                                                        return (
+                                                            <button
+                                                                key={typeOpt}
+                                                                type="button"
+                                                                onClick={() => setData('activity_type', typeOpt)}
+                                                                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                                                                    active
+                                                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                {typeOpt}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <InputError message={errors.activity_type} className="mt-1.5" />
+                                            </div>
+
+                                            <div className="md:col-span-4 min-w-0">
+                                                <InputLabel value="Tanggal" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                 <CustomDatePicker
                                                     value={data.visit_date}
                                                     onChange={(val) => setData('visit_date', val)}
                                                 />
                                                 <InputError message={errors.visit_date} className="mt-1.5" />
                                             </div>
-                                            <div className="min-w-0">
-                                                <InputLabel value="Waktu" />
-                                                <TextInput
-                                                    type="time"
-                                                    className="mt-1 block w-full max-w-full min-w-0 text-sm"
-                                                    value={data.visit_time}
-                                                    onChange={(e) => setData('visit_time', e.target.value)}
-                                                />
+
+                                            <div className="md:col-span-3 min-w-0">
+                                                <InputLabel htmlFor="visit_time" value="Waktu" className="text-xs font-semibold text-slate-700 mb-1.5" />
+                                                <div className="relative">
+                                                    <input
+                                                        id="visit_time"
+                                                        type="time"
+                                                        className="block w-full min-h-[44px] rounded-xl border-slate-300 bg-white text-sm text-slate-900 focus:border-blue-600 focus:ring-blue-600 shadow-sm tabular-nums"
+                                                        value={data.visit_time}
+                                                        onChange={(e) => setData('visit_time', e.target.value)}
+                                                    />
+                                                </div>
                                                 <InputError message={errors.visit_time} className="mt-1.5" />
                                             </div>
                                         </div>
-                                    </div>
+                                    </section>
 
-                                    <div className="min-w-0">
-                                        <InputLabel value="Pilih Jenis Aktivitas Hari Ini" />
-                                        <CustomSelect
-                                            className="mt-1"
-                                            value={data.activity_type}
-                                            onChange={(val) => setData('activity_type', val)}
-                                            options={[
-                                                { value: 'Kunjungan', label: 'Kunjungan' },
-                                                { value: 'Non-Kunjungan', label: 'Non-Kunjungan' },
-                                            ]}
-                                        />
-                                        <InputError message={errors.activity_type} className="mt-1.5" />
-                                    </div>
-
+                                    {/* Bagian 2: Data Outlet & PIC */}
                                     {data.activity_type === 'Kunjungan' && (
-                                        <div className="space-y-4 sm:space-y-5 min-w-0">
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-                                                <div className="min-w-0">
-                                                    <InputLabel value="Jenis Outlet" />
+                                        <section className="pt-5 border-t border-slate-200 space-y-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                                                        2
+                                                    </span>
+                                                    <h4 className="text-sm font-bold text-slate-900">
+                                                        Data Outlet & PIC
+                                                    </h4>
+                                                </div>
+                                                <span className="text-xs text-slate-500">
+                                                    Ketik nama untuk melihat saran outlet mirip
+                                                </span>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                                <div className="md:col-span-7 min-w-0">
+                                                    <InputLabel
+                                                        htmlFor="marketing-outlet-name"
+                                                        value="Nama Outlet"
+                                                        className="text-xs font-semibold text-slate-700 mb-1.5"
+                                                    />
+                                                    <OutletSuggestInput
+                                                        id="marketing-outlet-name"
+                                                        value={data.outlet_name}
+                                                        selectedOutletId={data.outlet_id}
+                                                        outlets={outlets}
+                                                        preferredType={data.outlet_type}
+                                                        onChangeText={handleOutletTextChange}
+                                                        onSelectOutlet={handleSelectMasterOutlet}
+                                                        onClear={handleClearOutlet}
+                                                        placeholder="Ketik nama outlet (mis. RSUD Labuang Baji)..."
+                                                    />
+                                                    <InputError message={errors.outlet_name || errors.outlet_id} className="mt-1.5" />
+                                                </div>
+
+                                                <div className="md:col-span-5 min-w-0">
+                                                    <InputLabel
+                                                        value="Jenis Outlet"
+                                                        className="text-xs font-semibold text-slate-700 mb-1.5"
+                                                    />
                                                     <CustomSelect
-                                                        className="mt-1"
                                                         value={data.outlet_type}
                                                         onChange={(val) => setData('outlet_type', val)}
-                                                        options={[
-                                                            { value: '', label: '-- Pilih Jenis Outlet --' },
-                                                            { value: 'RS (Rumah Sakit)', label: 'RS (Rumah Sakit)' },
-                                                            { value: 'Dinas Kesehatan (DINKES)', label: 'Dinas Kesehatan (DINKES)' },
-                                                            { value: 'Klinik', label: 'Klinik' }
-                                                        ]}
+                                                        options={OUTLET_TYPE_OPTIONS}
                                                     />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <InputLabel value="Nama Outlet" />
-                                                    <TextInput
-                                                        className="mt-1 block w-full bg-white text-sm"
-                                                        value={data.outlet_name}
-                                                        onChange={(e) => setData('outlet_name', e.target.value)}
-                                                        placeholder="Ketik nama outlet..."
-                                                    />
+                                                    <InputError message={errors.outlet_type} className="mt-1.5" />
                                                 </div>
                                             </div>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-5">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                                 <div className="min-w-0">
-                                                    <InputLabel value="Nama PIC Outlet" />
+                                                    <InputLabel htmlFor="pic_name" value="Nama PIC Outlet" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <TextInput
-                                                        className="mt-1 block w-full bg-white text-sm"
+                                                        id="pic_name"
+                                                        className="block w-full min-h-[44px] bg-white text-sm"
                                                         value={data.pic_name}
                                                         onChange={(e) => setData('pic_name', e.target.value)}
+                                                        placeholder="Nama dokter / staff PIC"
                                                     />
+                                                    <InputError message={errors.pic_name} className="mt-1.5" />
                                                 </div>
+
                                                 <div className="min-w-0">
-                                                    <InputLabel value="No HP PIC Outlet" />
+                                                    <InputLabel htmlFor="pic_phone" value="No HP PIC Outlet" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <TextInput
+                                                        id="pic_phone"
                                                         type="tel"
-                                                        className="mt-1 block w-full bg-white text-sm"
+                                                        className="block w-full min-h-[44px] bg-white text-sm tabular-nums"
                                                         value={data.pic_phone}
                                                         onChange={(e) => setData('pic_phone', e.target.value)}
+                                                        placeholder="08xxxxxxxxxx"
                                                     />
+                                                    <InputError message={errors.pic_phone} className="mt-1.5" />
                                                 </div>
-                                                <div className="min-w-0 sm:col-span-2 md:col-span-1">
-                                                    <InputLabel value="Jabatan PIC Outlet" />
+
+                                                <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+                                                    <InputLabel htmlFor="pic_position" value="Jabatan PIC Outlet" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <TextInput
-                                                        className="mt-1 block w-full bg-white text-sm"
+                                                        id="pic_position"
+                                                        className="block w-full min-h-[44px] bg-white text-sm"
                                                         value={data.pic_position}
                                                         onChange={(e) => setData('pic_position', e.target.value)}
+                                                        placeholder="Mis. Kepala Farmasi"
                                                     />
+                                                    <InputError message={errors.pic_position} className="mt-1.5" />
                                                 </div>
                                             </div>
+                                        </section>
+                                    )}
 
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
+                                    {/* Bagian 3: Detail Kunjungan & Hasil */}
+                                    <section className="pt-5 border-t border-slate-200 space-y-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                                                {data.activity_type === 'Kunjungan' ? '3' : '2'}
+                                            </span>
+                                            <h4 className="text-sm font-bold text-slate-900">
+                                                {data.activity_type === 'Kunjungan'
+                                                    ? 'Detail Kunjungan & Hasil'
+                                                    : 'Detail Aktivitas'}
+                                            </h4>
+                                        </div>
+
+                                        {data.activity_type === 'Kunjungan' && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <div className="min-w-0">
-                                                    <InputLabel value="Status Outlet" />
+                                                    <InputLabel value="Status Outlet" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <CustomSelect
-                                                        className="mt-1"
                                                         value={data.outlet_status}
                                                         onChange={(val) => setData('outlet_status', val)}
                                                         options={[
                                                             { value: 'Prospek Lama', label: 'Prospek Lama' },
-                                                            { value: 'Prospek Baru', label: 'Prospek Baru' }
+                                                            { value: 'Prospek Baru', label: 'Prospek Baru' },
                                                         ]}
                                                     />
                                                 </div>
+
                                                 <div className="min-w-0">
-                                                    <InputLabel value="Jenis Kunjungan" />
+                                                    <InputLabel value="Jenis Kunjungan" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <CustomSelect
-                                                        className="mt-1"
                                                         value={data.visit_type}
                                                         onChange={(val) => setData('visit_type', val)}
                                                         options={[
@@ -503,172 +767,271 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                                             { value: 'Follow Up', label: 'Follow Up' },
                                                             { value: 'Negosiasi', label: 'Negosiasi' },
                                                             { value: 'Administrasi', label: 'Administrasi' },
-                                                            { value: 'Penagihan', label: 'Penagihan' }
+                                                            { value: 'Penagihan', label: 'Penagihan' },
                                                         ]}
                                                     />
                                                 </div>
-                                            </div>
 
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
                                                 <div className="min-w-0">
-                                                    <InputLabel value="Kendala / Jenis Kendala" />
+                                                    <InputLabel value="Kendala / Jenis Kendala" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <CustomSelect
-                                                        className="mt-1"
                                                         value={data.issue_type}
                                                         onChange={(val) => setData('issue_type', val)}
                                                         options={[
                                                             { value: 'Tidak Ada Kendala', label: 'Tidak Ada Kendala' },
                                                             { value: 'Kompetitor', label: 'Kompetitor' },
                                                             { value: 'Harga', label: 'Harga' },
-                                                            { value: 'Administrasi', label: 'Administrasi' }
+                                                            { value: 'Administrasi', label: 'Administrasi' },
                                                         ]}
                                                     />
                                                 </div>
+
                                                 <div className="min-w-0">
-                                                    <InputLabel value="Identifikasi Kompetitor" />
+                                                    <InputLabel htmlFor="competitor_notes" value="Identifikasi Kompetitor" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                                     <TextInput
-                                                        className="mt-1 block w-full bg-white text-sm"
+                                                        id="competitor_notes"
+                                                        className="block w-full min-h-[44px] bg-white text-sm"
                                                         value={data.competitor_notes}
                                                         onChange={(e) => setData('competitor_notes', e.target.value)}
+                                                        placeholder="Nama kompetitor atau catatan (opsional)"
                                                     />
                                                 </div>
                                             </div>
-                                        </div>
-                                    )}
-
-                                    <div className="min-w-0">
-                                        <InputLabel
-                                            value={data.activity_type === 'Non-Kunjungan'
-                                                ? "Keterangan / Detail Aktivitas"
-                                                : "Hasil Kunjungan / Laporan Aktivitas"}
-                                        />
-                                        <textarea
-                                            className="mt-1 block w-full rounded-xl border-gray-300 focus:border-blue-500 focus:ring-blue-500 shadow-sm text-sm"
-                                            rows="4"
-                                            value={data.visit_result}
-                                            onChange={(e) => setData('visit_result', e.target.value)}
-                                        ></textarea>
-                                    </div>
-
-                                    <div className="min-w-0">
-                                        <InputLabel value="Tanda Tangan (Dokter / Staff / PIC di Lokasi Kunjungan)" />
-                                        <div className="mt-1.5">
-                                            <SignaturePad onEnd={(base64String) => setData('signature', base64String)} />
-                                        </div>
-                                    </div>
-
-                                    <div className="min-w-0">
-                                        <InputLabel value="Foto Dokumentasi" />
-                                        <input
-                                            type="file"
-                                            className="mt-1 block w-full max-w-full overflow-hidden text-xs sm:text-sm text-gray-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border-0 file:text-xs sm:file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                                            onChange={handlePhotoChange}
-                                            accept="image/*"
-                                        />
-                                        {isCompressingPhoto && (
-                                            <p className="text-xs text-blue-700 font-medium mt-1.5">
-                                                Sedang mengompres foto...
-                                            </p>
                                         )}
-                                        {!isCompressingPhoto && data.photos && selectedPhotoName && (
-                                            <p className="text-xs text-emerald-700 font-medium mt-1.5 truncate">
-                                                Foto siap diunggah: {selectedPhotoName}
-                                            </p>
-                                        )}
-                                        <InputError message={errors.photos} className="mt-2" />
-                                    </div>
 
-                                    <div className="pt-4 border-t border-gray-100 flex justify-end">
-                                        <PrimaryButton disabled={processing || isCompressingPhoto} className="w-full sm:w-auto justify-center min-h-[44px]">
-                                            {isCompressingPhoto ? 'Memproses Foto...' : (processing ? 'Menyimpan...' : 'Simpan')}
+                                        <div className="min-w-0">
+                                            <InputLabel
+                                                htmlFor="visit_result"
+                                                value={
+                                                    data.activity_type === 'Non-Kunjungan'
+                                                        ? 'Keterangan / Detail Aktivitas'
+                                                        : 'Hasil Kunjungan / Laporan Aktivitas'
+                                                }
+                                                className="text-xs font-semibold text-slate-700 mb-1.5"
+                                            />
+                                            <textarea
+                                                id="visit_result"
+                                                className="block w-full rounded-xl border-slate-300 bg-white focus:border-blue-600 focus:ring-blue-600 shadow-sm text-sm text-slate-900 placeholder:text-slate-400"
+                                                rows="4"
+                                                value={data.visit_result}
+                                                onChange={(e) => setData('visit_result', e.target.value)}
+                                                placeholder="Tuliskan ringkasan hasil kunjungan, kebutuhan outlet, atau rencana tindak lanjut..."
+                                            />
+                                            <InputError message={errors.visit_result} className="mt-1.5" />
+                                        </div>
+                                    </section>
+
+                                    {/* Bagian 4: Dokumentasi & Tanda Tangan */}
+                                    <section className="pt-5 border-t border-slate-200 space-y-5">
+                                        <div className="flex items-center gap-2">
+                                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                                                {data.activity_type === 'Kunjungan' ? '4' : '3'}
+                                            </span>
+                                            <h4 className="text-sm font-bold text-slate-900">
+                                                Dokumentasi & Tanda Tangan
+                                            </h4>
+                                        </div>
+
+                                        <div className="min-w-0">
+                                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                <InputLabel value="Foto Dokumentasi *" className="text-xs font-semibold text-slate-700 mb-0" />
+                                                <span className="text-[11px] font-medium text-slate-500">
+                                                    Wajib (JPG / PNG / WEBP)
+                                                </span>
+                                            </div>
+
+                                            <input
+                                                ref={photoInputRef}
+                                                type="file"
+                                                className="hidden"
+                                                onChange={handlePhotoChange}
+                                                accept="image/*"
+                                            />
+
+                                            {photoPreviewUrl && !isCompressingPhoto ? (
+                                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-3.5">
+                                                    <img
+                                                        src={photoPreviewUrl}
+                                                        alt="Pratinjau dokumentasi"
+                                                        className="w-full sm:w-28 h-36 sm:h-20 object-cover rounded-lg border border-slate-200 bg-white shrink-0"
+                                                    />
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                                                            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                                            <span>Foto siap diunggah</span>
+                                                        </div>
+                                                        <p className="text-xs text-slate-600 truncate mt-1">
+                                                            {selectedPhotoName}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => photoInputRef.current?.click()}
+                                                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                                        >
+                                                            Ganti Foto
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={clearPhotoSelection}
+                                                            aria-label="Hapus foto"
+                                                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white border border-slate-300 hover:border-red-600 hover:text-red-700 text-slate-600 transition-colors cursor-pointer"
+                                                        >
+                                                            <X className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => photoInputRef.current?.click()}
+                                                    disabled={isCompressingPhoto}
+                                                    className="w-full min-h-[84px] rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-600 bg-white hover:bg-slate-50 px-4 py-4 flex flex-col sm:flex-row items-center justify-center gap-3 text-center sm:text-left transition-colors cursor-pointer disabled:opacity-60"
+                                                >
+                                                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                                                        {isCompressingPhoto ? (
+                                                            <Upload className="w-5 h-5" aria-hidden="true" />
+                                                        ) : (
+                                                            <Camera className="w-5 h-5" aria-hidden="true" />
+                                                        )}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-semibold text-slate-900">
+                                                            {isCompressingPhoto
+                                                                ? 'Sedang memproses dan mengompres foto...'
+                                                                : 'Pilih atau Ambil Foto Dokumentasi'}
+                                                        </p>
+                                                        <p className="text-xs text-slate-500 mt-0.5">
+                                                            Foto otomatis dikompres agar unggahan lebih cepat
+                                                        </p>
+                                                    </div>
+                                                </button>
+                                            )}
+
+                                            <InputError message={errors.photos} className="mt-1.5" />
+                                        </div>
+
+                                        <div className="min-w-0">
+                                            <InputLabel
+                                                value="Tanda Tangan (Dokter / Staff / PIC di Lokasi)"
+                                                className="text-xs font-semibold text-slate-700 mb-1.5"
+                                            />
+                                            <SignaturePad
+                                                key={signatureResetKey}
+                                                onEnd={(base64String) => setData('signature', base64String)}
+                                            />
+                                            <InputError message={errors.signature} className="mt-1.5" />
+                                        </div>
+                                    </section>
+
+                                    {/* Tombol Aksi */}
+                                    <div className="pt-5 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={handleResetForm}
+                                            disabled={processing || isCompressingPhoto}
+                                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-sm font-semibold text-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                                        >
+                                            <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                            Reset Form
+                                        </button>
+                                        <PrimaryButton
+                                            disabled={processing || isCompressingPhoto}
+                                            className="w-full sm:w-auto justify-center min-h-[44px] px-6"
+                                        >
+                                            {isCompressingPhoto
+                                                ? 'Memproses Foto...'
+                                                : processing
+                                                    ? 'Menyimpan...'
+                                                    : 'Simpan Laporan'}
                                         </PrimaryButton>
                                     </div>
                                 </form>
                             </div>
                         </div>
-
                     )}
-
 
                     {/* Form Target Bulanan */}
                     {activeTab === 'target' && (
                         <div className="lg:col-span-2 min-w-0">
-                            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 min-w-0">
-                                <h3 className="font-bold text-base sm:text-lg text-gray-800 mb-1.5">
-                                    Target Bulanan Sales
-                                </h3>
-                                <p className="text-gray-500 text-xs sm:text-sm mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-gray-100">
-                                    Tentukan target kunjungan dan sebaran outlet untuk periode bulan depan.
-                                </p>
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+                                <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="font-bold text-base sm:text-lg text-slate-900">
+                                            Target Bulanan Sales
+                                        </h3>
+                                        <p className="text-xs text-slate-600 mt-0.5">
+                                            Tentukan daftar outlet target kunjungan untuk periode bulan terpilih.
+                                        </p>
+                                    </div>
+                                    <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums">
+                                        {targetData.target_outlets.length} Outlet Dipilih
+                                    </span>
+                                </div>
 
-                                <form onSubmit={submitTarget} className="space-y-4 sm:space-y-6 min-w-0">
+                                <form onSubmit={submitTarget} className="p-4 sm:p-6 space-y-5 min-w-0">
                                     {isAdminMarketing && (
                                         <div className="min-w-0">
-                                            <InputLabel value="Nama Sales" />
+                                            <InputLabel value="Nama Sales" className="text-xs font-semibold text-slate-700 mb-1.5" />
                                             <CustomSelect
-                                                className="mt-1"
                                                 value={targetData.user_id}
                                                 onChange={(val) => setTargetData('user_id', val)}
                                                 options={[
-                                                    { value: '', label: '-- Pilih Sales --' },
-                                                    ...(sales_users || []).map(u => ({ value: u.id, label: u.name }))
+                                                    { value: '', label: 'Pilih Sales' },
+                                                    ...(sales_users || []).map((u) => ({ value: u.id, label: u.name })),
                                                 ]}
                                             />
-                                            <InputError message={targetErrors.user_id} className="mt-2" />
+                                            <InputError message={targetErrors.user_id} className="mt-1.5" />
                                         </div>
                                     )}
 
-                                    <div className="grid grid-cols-1 gap-4 sm:gap-6 min-w-0">
-                                        <div className="min-w-0">
-                                            <div className="flex flex-wrap justify-between items-center gap-2 mb-1.5">
-                                                <InputLabel value="Periode Target (Bulan)" className="mb-0" />
-                                                <button
-                                                    type="button"
-                                                    onClick={copyLastTarget}
-                                                    disabled={isCopyingLastTarget}
-                                                    className="inline-flex items-center text-xs font-semibold text-gray-800 bg-white hover:bg-gray-100 px-3 py-2 min-h-[36px] rounded-xl transition-colors border border-gray-300 disabled:opacity-50 shrink-0"
-                                                >
-                                                    <svg className="w-3.5 h-3.5 mr-1.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path></svg>
-                                                    {isCopyingLastTarget ? 'Menyalin...' : 'Salin Outlet Bulan Lalu'}
-                                                </button>
-                                            </div>
-                                            <div className="relative mt-1 min-w-0">
-                                                <input
-                                                    type="month"
-                                                    value={targetData.start_date ? targetData.start_date.substring(0, 7) : ''}
-                                                    onChange={(e) => {
-                                                        const val = e.target.value;
-                                                        if (!val) {
-                                                            setTargetData(data => ({ ...data, start_date: '', end_date: '' }));
-                                                            return;
-                                                        }
-                                                        const [year, month] = val.split('-');
-                                                        const startDate = `${year}-${month}-01`;
-                                                        // Get the last day of the month
-                                                        const end = new Date(year, month, 0);
-                                                        const endDate = `${year}-${month}-${String(end.getDate()).padStart(2, '0')}`;
-
-                                                        setTargetData(data => ({
-                                                            ...data,
-                                                            start_date: startDate,
-                                                            end_date: endDate
-                                                        }));
-                                                    }}
-                                                    className="w-full max-w-full min-w-0 box-border text-sm border-gray-300 focus:border-blue-500 focus:ring-blue-500 rounded-xl shadow-sm px-3.5 py-2.5 transition-shadow"
-                                                />
-                                            </div>
-                                            <InputError message={targetErrors.start_date} className="mt-2" />
-                                            <InputError message={targetErrors.end_date} className="mt-1" />
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap justify-between items-center gap-2 mb-1.5">
+                                            <InputLabel value="Periode Target (Bulan)" className="text-xs font-semibold text-slate-700 mb-0" />
+                                            <button
+                                                type="button"
+                                                onClick={copyLastTarget}
+                                                disabled={isCopyingLastTarget}
+                                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 px-3.5 py-2 min-h-[44px] rounded-xl transition-colors border border-slate-300 disabled:opacity-50 shrink-0 cursor-pointer"
+                                            >
+                                                <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                                {isCopyingLastTarget ? 'Menyalin...' : 'Salin Outlet Bulan Lalu'}
+                                            </button>
                                         </div>
+                                        <input
+                                            type="month"
+                                            value={targetData.start_date ? targetData.start_date.substring(0, 7) : ''}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                if (!val) {
+                                                    setTargetData((prev) => ({ ...prev, start_date: '', end_date: '' }));
+                                                    return;
+                                                }
+                                                const [year, month] = val.split('-');
+                                                const startDate = `${year}-${month}-01`;
+                                                const end = new Date(year, month, 0);
+                                                const endDate = `${year}-${month}-${String(end.getDate()).padStart(2, '0')}`;
+
+                                                setTargetData((prev) => ({
+                                                    ...prev,
+                                                    start_date: startDate,
+                                                    end_date: endDate,
+                                                }));
+                                            }}
+                                            className="w-full max-w-full min-w-0 min-h-[44px] box-border text-sm border-slate-300 focus:border-blue-600 focus:ring-blue-600 rounded-xl shadow-sm px-3.5 py-2.5"
+                                        />
+                                        <InputError message={targetErrors.start_date} className="mt-1.5" />
+                                        <InputError message={targetErrors.end_date} className="mt-1" />
                                     </div>
 
-                                    <div className="pt-4 border-t border-gray-100 min-w-0">
+                                    <div className="pt-4 border-t border-slate-200 min-w-0">
                                         <div className="mb-4 min-w-0">
-                                            <InputLabel value="Cari / Tambah Outlet" />
-                                            <div className="flex flex-col sm:flex-row gap-2.5 mt-1 min-w-0">
+                                            <InputLabel value="Cari / Tambah Outlet" className="text-xs font-semibold text-slate-700 mb-1.5" />
+                                            <div className="flex flex-col sm:flex-row gap-2.5 min-w-0">
                                                 <div className="flex-1 min-w-0">
                                                     <TextInput
-                                                        className="block w-full text-sm placeholder-gray-400"
+                                                        className="block w-full min-h-[44px] text-sm placeholder-slate-400"
                                                         placeholder="Cari nama atau kota outlet..."
                                                         value={outletSearch}
                                                         onChange={(e) => setOutletSearch(e.target.value)}
@@ -676,7 +1039,7 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                                 </div>
                                                 <div className="flex-1 flex gap-2 min-w-0">
                                                     <TextInput
-                                                        className="block w-full min-w-0 flex-1 text-sm placeholder-gray-400 bg-white"
+                                                        className="block w-full min-w-0 min-h-[44px] flex-1 text-sm placeholder-slate-400 bg-white"
                                                         placeholder="Ketik outlet baru..."
                                                         value={targetData.custom_outlet || ''}
                                                         onChange={(e) => setTargetData('custom_outlet', e.target.value)}
@@ -688,10 +1051,10 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                                                     if (!currentOutlets.includes(targetData.custom_outlet.trim())) {
                                                                         currentOutlets.push(targetData.custom_outlet.trim());
                                                                     }
-                                                                    setTargetData(prev => ({
+                                                                    setTargetData((prev) => ({
                                                                         ...prev,
                                                                         target_outlets: currentOutlets,
-                                                                        custom_outlet: ''
+                                                                        custom_outlet: '',
                                                                     }));
                                                                 }
                                                             }
@@ -705,14 +1068,14 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                                                 if (!currentOutlets.includes(targetData.custom_outlet.trim())) {
                                                                     currentOutlets.push(targetData.custom_outlet.trim());
                                                                 }
-                                                                setTargetData(prev => ({
+                                                                setTargetData((prev) => ({
                                                                     ...prev,
                                                                     target_outlets: currentOutlets,
-                                                                    custom_outlet: ''
+                                                                    custom_outlet: '',
                                                                 }));
                                                             }
                                                         }}
-                                                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 min-h-[44px] rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+                                                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 min-h-[44px] rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                                     >
                                                         Tambah
                                                     </button>
@@ -720,74 +1083,101 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                             </div>
                                         </div>
 
-                                        {targetData.target_outlets.filter(item => typeof item === 'string').length > 0 && (
-                                            <div className="mb-4 bg-gray-50 p-3.5 sm:p-4 rounded-xl border border-gray-200 min-w-0">
-                                                <h4 className="font-bold text-gray-700 mb-2 text-xs sm:text-sm">Outlet Tambahan Manual:</h4>
+                                        {targetData.target_outlets.filter((item) => typeof item === 'string').length > 0 && (
+                                            <div className="mb-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200 min-w-0">
+                                                <h4 className="font-bold text-slate-700 mb-2 text-xs">
+                                                    Outlet Tambahan Manual
+                                                </h4>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {targetData.target_outlets.filter(item => typeof item === 'string').map((outletName, idx) => (
-                                                        <div key={idx} className="flex items-center gap-1.5 bg-white border border-blue-200 text-blue-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm max-w-full min-w-0">
-                                                            <span className="break-words min-w-0">{outletName}</span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setTargetData('target_outlets', targetData.target_outlets.filter(item => item !== outletName));
-                                                                }}
-                                                                className="ml-0.5 p-0.5 text-blue-500 hover:text-red-600 transition-colors focus:outline-none shrink-0"
-                                                                aria-label={`Hapus ${outletName}`}
+                                                    {targetData.target_outlets
+                                                        .filter((item) => typeof item === 'string')
+                                                        .map((outletName, idx) => (
+                                                            <div
+                                                                key={idx}
+                                                                className="flex items-center gap-1.5 bg-white border border-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-semibold max-w-full min-w-0"
                                                             >
-                                                                <X className="w-4 h-4" />
-                                                            </button>
-                                                        </div>
-                                                    ))}
+                                                                <span className="break-words min-w-0">{outletName}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setTargetData(
+                                                                            'target_outlets',
+                                                                            targetData.target_outlets.filter((item) => item !== outletName)
+                                                                        );
+                                                                    }}
+                                                                    className="ml-0.5 p-0.5 text-slate-500 hover:text-red-600 transition-colors cursor-pointer shrink-0"
+                                                                    aria-label={`Hapus ${outletName}`}
+                                                                >
+                                                                    <X className="w-4 h-4" />
+                                                                </button>
+                                                            </div>
+                                                        ))}
                                                 </div>
                                             </div>
                                         )}
 
-                                        <div className="space-y-4 sm:space-y-6 min-w-0">
+                                        <div className="space-y-4 min-w-0">
                                             {Object.entries(groupedOutlets).map(([type, typeOutlets]) => {
                                                 const isExpanded = expandedTypes.includes(type) || outletSearch.trim() !== '';
-                                                const visibleOutlets = isExpanded ? typeOutlets : typeOutlets.slice(0, 5);
+                                                const visibleOutlets = isExpanded ? typeOutlets : typeOutlets.slice(0, 6);
 
                                                 return (
-                                                    <div key={type} className="bg-gray-50 rounded-2xl p-3.5 sm:p-4 border border-gray-100 min-w-0">
-                                                        <h4 className="font-bold text-sm sm:text-base text-gray-700 mb-3 flex items-center gap-2 min-w-0">
-                                                            <Building className="w-4 h-4 text-gray-500 shrink-0" />
+                                                    <div key={type} className="bg-slate-50 rounded-2xl p-3.5 sm:p-4 border border-slate-200 min-w-0">
+                                                        <h4 className="font-bold text-sm text-slate-800 mb-3 flex items-center gap-2 min-w-0">
+                                                            <Building2 className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
                                                             <span className="break-words min-w-0">{type}</span>
-                                                            <span className="text-xs sm:text-sm font-normal text-gray-500 shrink-0">({typeOutlets.length})</span>
+                                                            <span className="text-xs font-semibold text-slate-500 tabular-nums shrink-0">
+                                                                ({typeOutlets.length})
+                                                            </span>
                                                         </h4>
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
-                                                            {visibleOutlets.map(outlet => (
-                                                                <label key={outlet.id} className="flex items-start gap-3 p-3 bg-white rounded-xl border border-gray-200 cursor-pointer hover:border-blue-300 hover:bg-blue-50 transition-colors min-w-0">
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 w-4 h-4 shrink-0"
-                                                                        checked={targetData.target_outlets.includes(outlet.id)}
-                                                                        onChange={() => handleOutletToggle(outlet.id)}
-                                                                    />
-                                                                    <div className="flex flex-col min-w-0 flex-1">
-                                                                        <span className="text-sm font-medium text-gray-800 leading-snug break-words">{outlet.name}</span>
-                                                                        <span className="text-xs text-gray-500 break-words">{outlet.city || '-'}</span>
-                                                                    </div>
-                                                                </label>
-                                                            ))}
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                                            {visibleOutlets.map((outlet) => {
+                                                                const checked = targetData.target_outlets.includes(outlet.id);
+                                                                const cityLabel = outlet.marketing_area?.name || outlet.city || '-';
+                                                                return (
+                                                                    <label
+                                                                        key={outlet.id}
+                                                                        className={`flex items-start gap-3 p-3 min-h-[44px] rounded-xl border cursor-pointer transition-colors min-w-0 ${
+                                                                            checked
+                                                                                ? 'bg-white border-blue-600 ring-1 ring-blue-600'
+                                                                                : 'bg-white border-slate-200 hover:border-slate-400'
+                                                                        }`}
+                                                                    >
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600 w-4 h-4 shrink-0"
+                                                                            checked={checked}
+                                                                            onChange={() => handleOutletToggle(outlet.id)}
+                                                                        />
+                                                                        <div className="flex flex-col min-w-0 flex-1">
+                                                                            <span className="text-sm font-semibold text-slate-900 leading-snug break-words">
+                                                                                {outlet.name}
+                                                                            </span>
+                                                                            <span className="text-xs text-slate-500 break-words mt-0.5">
+                                                                                {cityLabel}
+                                                                            </span>
+                                                                        </div>
+                                                                    </label>
+                                                                );
+                                                            })}
                                                         </div>
-                                                        {typeOutlets.length > 5 && !isExpanded && (
-                                                            <div className="mt-3.5 text-center">
+                                                        {typeOutlets.length > 6 && !isExpanded && (
+                                                            <div className="mt-3 text-center">
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setExpandedTypes([...expandedTypes, type])}
-                                                                    className="w-full sm:w-auto text-gray-800 hover:bg-gray-100 text-xs sm:text-sm font-semibold transition-colors bg-white border border-gray-300 px-4 py-2.5 min-h-[40px] rounded-xl"
+                                                                    className="w-full sm:w-auto text-slate-800 hover:bg-slate-100 text-xs font-semibold transition-colors bg-white border border-slate-300 px-4 py-2 min-h-[44px] rounded-xl cursor-pointer"
                                                                 >
-                                                                    Tampilkan {typeOutlets.length - 5} lainnya...
+                                                                    Tampilkan {typeOutlets.length - 6} lainnya
                                                                 </button>
                                                             </div>
                                                         )}
-                                                        {typeOutlets.length > 5 && isExpanded && !outletSearch.trim() && (
-                                                            <div className="mt-3.5 text-center">
+                                                        {typeOutlets.length > 6 && isExpanded && !outletSearch.trim() && (
+                                                            <div className="mt-3 text-center">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => setExpandedTypes(expandedTypes.filter(t => t !== type))}
-                                                                    className="w-full sm:w-auto text-gray-600 hover:text-gray-800 text-xs sm:text-sm font-medium transition-colors bg-gray-100 hover:bg-gray-200 px-4 py-2.5 min-h-[40px] rounded-xl"
+                                                                    onClick={() => setExpandedTypes(expandedTypes.filter((t) => t !== type))}
+                                                                    className="w-full sm:w-auto text-slate-700 hover:bg-slate-200 text-xs font-semibold transition-colors bg-slate-100 px-4 py-2 min-h-[44px] rounded-xl cursor-pointer"
                                                                 >
                                                                     Tampilkan lebih sedikit
                                                                 </button>
@@ -800,9 +1190,9 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                                         <InputError message={targetErrors.target_outlets} className="mt-2" />
                                     </div>
 
-                                    <div className="pt-4 sm:pt-6 border-t border-gray-100 flex justify-end">
-                                        <PrimaryButton disabled={targetProcessing} className="w-full sm:w-auto justify-center min-h-[44px]">
-                                            {targetProcessing ? 'Menyimpan...' : 'Simpan'}
+                                    <div className="pt-4 border-t border-slate-200 flex justify-end">
+                                        <PrimaryButton disabled={targetProcessing} className="w-full sm:w-auto justify-center min-h-[44px] px-6">
+                                            {targetProcessing ? 'Menyimpan...' : 'Simpan Target'}
                                         </PrimaryButton>
                                     </div>
                                 </form>
@@ -813,89 +1203,146 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                     {/* Rekap Laporan Harian */}
                     {activeTab === 'rekap_laporan' && (
                         <div className="lg:col-span-2 min-w-0">
-                            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 min-w-0">
-                                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3 sm:pb-4">
-                                    <h3 className="font-bold text-base sm:text-lg text-gray-800">
-                                        Rekap Laporan Harian
-                                    </h3>
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+                                <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="font-bold text-base sm:text-lg text-slate-900">
+                                            Rekap Laporan Harian
+                                        </h3>
+                                        <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
+                                            Menampilkan {filteredReports.length} dari {reports.length} laporan
+                                        </p>
+                                    </div>
                                     <div className="w-full sm:w-auto">
-                                        <ExportDropdown pdfRoute={route('marketing.export.pdf')} excelRoute={route('marketing.export.excel')} trigger={
-                                            <button className="flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition-all min-h-[42px] shrink-0 w-full sm:w-auto">
-                                                <Download className="w-4 h-4" /> Unduh
-                                            </button>
-                                        } />
+                                        <ExportDropdown
+                                            pdfRoute={route('marketing.export.pdf')}
+                                            excelRoute={route('marketing.export.excel')}
+                                            trigger={
+                                                <button
+                                                    type="button"
+                                                    className="flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-sm transition-colors min-h-[44px] shrink-0 w-full sm:w-auto cursor-pointer"
+                                                >
+                                                    <Download className="w-4 h-4" /> Unduh
+                                                </button>
+                                            }
+                                        />
                                     </div>
                                 </div>
-                                <div className="overflow-x-auto hide-scrollbar">
-                                    <table className="block md:table w-full text-sm text-left">
-                                        <thead className="hidden md:table-header-group bg-gray-50 text-gray-600 font-medium">
-                                            <tr>
-                                                <th className="px-4 py-3 rounded-l-xl">Tanggal & Waktu</th>
-                                                <th className="px-4 py-3">Aktivitas</th>
-                                                <th className="px-4 py-3">Outlet / PIC</th>
-                                                <th className="px-4 py-3">Kendala / Hasil</th>
-                                                <th className="px-4 py-3 text-right rounded-r-xl">Estimasi/Aktual</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="block md:table-row-group divide-y divide-transparent md:divide-gray-50">
-                                            {reports.length > 0 ? reports.map(r => (
-                                                <tr key={r.id} className="block md:table-row hover:bg-gray-50 mb-3 md:mb-0 bg-white md:bg-transparent border border-gray-200 md:border-0 rounded-2xl md:rounded-none shadow-sm md:shadow-none p-3.5 md:p-0 transition-colors">
-                                                    <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-gray-100 md:border-none">
-                                                        <div className="flex justify-between md:block items-start gap-3">
-                                                            <span className="md:hidden font-semibold text-gray-500 text-xs shrink-0">Tanggal & Waktu</span>
-                                                            <div className="text-right md:text-left min-w-0">
-                                                                <div className="font-bold text-gray-800">{new Date(r.visit_date).toLocaleDateString('id-ID')}</div>
-                                                                <div className="text-xs text-gray-500">{r.visit_time}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-gray-100 md:border-none">
-                                                        <div className="flex justify-between md:block items-center gap-3">
-                                                            <span className="md:hidden font-semibold text-gray-500 text-xs shrink-0">Aktivitas</span>
-                                                            <div className="text-right md:text-left min-w-0">
-                                                                <span className="inline-block bg-blue-600 text-white px-2.5 py-0.5 rounded-md text-xs font-semibold">{r.activity_type}</span>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-gray-100 md:border-none">
-                                                        <div className="flex justify-between md:block items-start gap-3">
-                                                            <span className="md:hidden font-semibold text-gray-500 text-xs shrink-0">Outlet / PIC</span>
-                                                            <div className="text-right md:text-left min-w-0 flex-1 break-words">
-                                                                {r.activity_type?.includes('Non-Kunjungan') ? '-' : (
-                                                                    <>
-                                                                        <div className="font-medium text-gray-800 break-words">{r.outlet?.name || r.outlet_id || '-'}</div>
-                                                                        <div className="text-xs text-gray-500 break-words">{r.pic_name ? `PIC: ${r.pic_name}` : ''}</div>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-gray-100 md:border-none">
-                                                        <div className="flex flex-col sm:flex-row sm:justify-between md:block items-start gap-1 sm:gap-3">
-                                                            <span className="md:hidden font-semibold text-gray-500 text-xs shrink-0">Kendala / Hasil</span>
-                                                            <div className="text-left sm:text-right md:text-left min-w-0 flex-1 break-words w-full">
-                                                                <div className="text-xs text-amber-600 font-medium break-words">{r.issue_type && r.issue_type !== 'Tidak Ada Kendala' ? `Kendala: ${r.issue_type}` : ''}</div>
-                                                                <div className="text-gray-600 line-clamp-2 text-xs sm:text-sm mt-0.5 break-words" title={r.visit_result}>{r.visit_result || '-'}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="block md:table-cell px-0 md:px-4 pt-2 pb-0 md:py-3">
-                                                        <div className="flex justify-between md:justify-end items-start gap-3">
-                                                            <span className="md:hidden font-semibold text-gray-500 text-xs shrink-0">Estimasi/Aktual</span>
-                                                            <div className="text-right min-w-0 tabular-nums">
-                                                                <div className="text-gray-500 text-xs">Est: {formatRupiah(r.estimated_value)}</div>
-                                                                <div className="font-medium text-emerald-600 text-xs sm:text-sm">Akt: {formatRupiah(r.actual_value)}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
+
+                                <div className="p-4 sm:p-6 space-y-4">
+                                    <div className="relative">
+                                        <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                        <input
+                                            type="text"
+                                            value={reportSearch}
+                                            onChange={(e) => setReportSearch(e.target.value)}
+                                            placeholder="Cari outlet, PIC, jenis kunjungan, atau hasil..."
+                                            className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-blue-600"
+                                        />
+                                    </div>
+
+                                    <div className="overflow-x-auto">
+                                        <table className="block md:table w-full text-sm text-left">
+                                            <thead className="hidden md:table-header-group bg-slate-100 text-slate-600 border-b border-slate-200 text-xs font-bold uppercase tracking-wider">
+                                                <tr>
+                                                    <th className="px-4 py-3">Tanggal & Waktu</th>
+                                                    <th className="px-4 py-3">Aktivitas</th>
+                                                    <th className="px-4 py-3">Outlet / PIC</th>
+                                                    <th className="px-4 py-3">Kendala / Hasil</th>
+                                                    <th className="px-4 py-3 text-right">Estimasi / Aktual</th>
                                                 </tr>
-                                            )) : (
-                                                <tr className="block md:table-row">
-                                                    <td colSpan="5" className="block md:table-cell px-4 py-8 text-center text-gray-500">Belum ada data laporan harian.</td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
+                                            </thead>
+                                            <tbody className="block md:table-row-group divide-y divide-transparent md:divide-slate-200">
+                                                {filteredReports.length > 0 ? (
+                                                    filteredReports.map((r) => (
+                                                        <tr
+                                                            key={r.id}
+                                                            className="block md:table-row hover:bg-slate-50 mb-3 md:mb-0 bg-white md:bg-transparent border border-slate-200 md:border-0 rounded-2xl md:rounded-none p-4 md:p-0 transition-colors"
+                                                        >
+                                                            <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-slate-100 md:border-none">
+                                                                <div className="flex justify-between md:block items-start gap-3">
+                                                                    <span className="md:hidden font-semibold text-slate-500 text-xs shrink-0">Tanggal & Waktu</span>
+                                                                    <div className="text-right md:text-left min-w-0 tabular-nums">
+                                                                        <div className="font-bold text-slate-900">
+                                                                            {new Date(r.visit_date).toLocaleDateString('id-ID')}
+                                                                        </div>
+                                                                        <div className="text-xs text-slate-500">
+                                                                            {r.visit_time ? r.visit_time.substring(0, 5) : '-'}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-slate-100 md:border-none">
+                                                                <div className="flex justify-between md:block items-center gap-3">
+                                                                    <span className="md:hidden font-semibold text-slate-500 text-xs shrink-0">Aktivitas</span>
+                                                                    <div className="text-right md:text-left min-w-0">
+                                                                        <span className="inline-block bg-slate-900 text-white px-2.5 py-0.5 rounded-md text-xs font-semibold">
+                                                                            {r.activity_type}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-slate-100 md:border-none">
+                                                                <div className="flex justify-between md:block items-start gap-3">
+                                                                    <span className="md:hidden font-semibold text-slate-500 text-xs shrink-0">Outlet / PIC</span>
+                                                                    <div className="text-right md:text-left min-w-0 flex-1 break-words">
+                                                                        {r.activity_type?.includes('Non-Kunjungan') ? (
+                                                                            <span className="text-slate-500">-</span>
+                                                                        ) : (
+                                                                            <>
+                                                                                <div className="font-semibold text-slate-900 break-words">
+                                                                                    {r.outlet?.name || r.outlet_id || '-'}
+                                                                                </div>
+                                                                                {r.pic_name && (
+                                                                                    <div className="text-xs text-slate-500 break-words">
+                                                                                        PIC: {r.pic_name}
+                                                                                    </div>
+                                                                                )}
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="block md:table-cell px-0 md:px-4 py-2 md:py-3 border-b border-slate-100 md:border-none">
+                                                                <div className="flex flex-col sm:flex-row sm:justify-between md:block items-start gap-1 sm:gap-3">
+                                                                    <span className="md:hidden font-semibold text-slate-500 text-xs shrink-0">Kendala / Hasil</span>
+                                                                    <div className="text-left sm:text-right md:text-left min-w-0 flex-1 break-words w-full">
+                                                                        {r.issue_type && r.issue_type !== 'Tidak Ada Kendala' && (
+                                                                            <div className="text-xs text-amber-700 font-semibold break-words">
+                                                                                Kendala: {r.issue_type}
+                                                                            </div>
+                                                                        )}
+                                                                        <div className="text-slate-700 line-clamp-2 text-xs sm:text-sm mt-0.5 break-words" title={r.visit_result}>
+                                                                            {r.visit_result || '-'}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="block md:table-cell px-0 md:px-4 pt-2 pb-0 md:py-3">
+                                                                <div className="flex justify-between md:justify-end items-start gap-3">
+                                                                    <span className="md:hidden font-semibold text-slate-500 text-xs shrink-0">Estimasi / Aktual</span>
+                                                                    <div className="text-right min-w-0 tabular-nums">
+                                                                        <div className="text-slate-500 text-xs">
+                                                                            Est: {formatRupiah(r.estimated_value)}
+                                                                        </div>
+                                                                        <div className="font-semibold text-emerald-700 text-xs sm:text-sm">
+                                                                            Akt: {formatRupiah(r.actual_value)}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                ) : (
+                                                    <tr className="block md:table-row">
+                                                        <td colSpan="5" className="block md:table-cell px-4 py-10 text-center text-slate-500">
+                                                            Belum ada data laporan harian yang cocok.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -904,58 +1351,82 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                     {/* Rekap Target Bulanan */}
                     {activeTab === 'rekap_target' && (
                         <div className="lg:col-span-2 min-w-0">
-                            <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 min-w-0">
-                                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-3 sm:pb-4">
-                                    <h3 className="font-bold text-base sm:text-lg text-gray-800">
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+                                <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <h3 className="font-bold text-base sm:text-lg text-slate-900">
                                         Rekap Target Bulanan
                                     </h3>
                                     <div className="w-full sm:w-auto">
-                                        <ExportDropdown pdfRoute={route('marketing.export_target.pdf')} trigger={
-                                            <button className="inline-flex items-center justify-center w-full sm:w-auto min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-bold text-white transition duration-150 shrink-0 shadow-sm">
-                                                <Download className="w-4 h-4 mr-2" /> Unduh
-                                            </button>
-                                        } />
+                                        <ExportDropdown
+                                            pdfRoute={route('marketing.export_target.pdf')}
+                                            trigger={
+                                                <button
+                                                    type="button"
+                                                    className="inline-flex items-center justify-center w-full sm:w-auto min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition-colors shrink-0 shadow-sm cursor-pointer"
+                                                >
+                                                    <Download className="w-4 h-4 mr-2" /> Unduh
+                                                </button>
+                                            }
+                                        />
                                     </div>
                                 </div>
-                                <div className="overflow-x-auto">
+                                <div className="p-4 sm:p-6 overflow-x-auto">
                                     <table className="w-full text-xs sm:text-sm text-left">
-                                        <thead className="bg-gray-50 text-gray-600 font-medium">
+                                        <thead className="bg-slate-100 text-slate-600 border-b border-slate-200 text-xs font-bold uppercase tracking-wider">
                                             <tr>
-                                                <th className="px-2.5 sm:px-4 py-2.5 sm:py-3 rounded-l-xl">Bulan/Tahun</th>
-                                                <th className="px-2.5 sm:px-4 py-2.5 sm:py-3 text-center">Target</th>
-                                                <th className="px-2.5 sm:px-4 py-2.5 sm:py-3 text-center rounded-r-xl">Capaian</th>
+                                                <th className="px-3 sm:px-4 py-3">Bulan / Tahun</th>
+                                                <th className="px-3 sm:px-4 py-3 text-center">Target</th>
+                                                <th className="px-3 sm:px-4 py-3 text-center">Capaian</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            {allTargets && allTargets.length > 0 ? allTargets.map(t => (
-                                                <tr key={t.id} className="hover:bg-gray-50">
-                                                    <td className="px-2.5 sm:px-4 py-3 font-medium text-gray-800">
-                                                        {new Date(t.start_date).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
-                                                    </td>
-                                                    <td className="px-2.5 sm:px-4 py-3 text-center">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setSelectedTarget(t)}
-                                                            className="bg-blue-600 text-white hover:bg-blue-700 transition-colors px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer shadow-sm whitespace-nowrap"
-                                                        >
-                                                            {t.target_visits} Outlet
-                                                        </button>
-                                                    </td>
-                                                    <td className="px-2.5 sm:px-4 py-3">
-                                                        <div className="flex flex-col items-center">
-                                                            <span className="font-bold text-gray-800 tabular-nums">{t.realized_visits || 0} <span className="text-gray-500 font-normal text-xs">/ {t.target_visits}</span></span>
-                                                            <div className="w-14 sm:w-16 bg-gray-200 rounded-full h-1.5 mt-1 overflow-hidden">
-                                                                <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${t.target_visits > 0 ? Math.min(100, Math.round(((t.realized_visits || 0) / t.target_visits) * 100)) : 0}%` }}></div>
-                                                            </div>
-                                                            <span className="text-[10px] font-semibold text-blue-600 mt-0.5 tabular-nums">
-                                                                {t.target_visits > 0 ? Math.min(100, Math.round(((t.realized_visits || 0) / t.target_visits) * 100)) : 0}%
-                                                            </span>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )) : (
+                                        <tbody className="divide-y divide-slate-200">
+                                            {allTargets && allTargets.length > 0 ? (
+                                                allTargets.map((t) => {
+                                                    const pct =
+                                                        t.target_visits > 0
+                                                            ? Math.min(100, Math.round(((t.realized_visits || 0) / t.target_visits) * 100))
+                                                            : 0;
+                                                    return (
+                                                        <tr key={t.id} className="hover:bg-slate-50">
+                                                            <td className="px-3 sm:px-4 py-3 font-semibold text-slate-900">
+                                                                {new Date(t.start_date).toLocaleDateString('id-ID', {
+                                                                    month: 'long',
+                                                                    year: 'numeric',
+                                                                })}
+                                                            </td>
+                                                            <td className="px-3 sm:px-4 py-3 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSelectedTarget(t)}
+                                                                    className="bg-blue-600 text-white hover:bg-blue-700 transition-colors px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap tabular-nums"
+                                                                >
+                                                                    {t.target_visits} Outlet
+                                                                </button>
+                                                            </td>
+                                                            <td className="px-3 sm:px-4 py-3">
+                                                                <div className="flex flex-col items-center">
+                                                                    <span className="font-bold text-slate-900 tabular-nums">
+                                                                        {t.realized_visits || 0}{' '}
+                                                                        <span className="text-slate-500 font-normal text-xs">
+                                                                            / {t.target_visits}
+                                                                        </span>
+                                                                    </span>
+                                                                    <div className="w-16 bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden">
+                                                                        <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${pct}%` }} />
+                                                                    </div>
+                                                                    <span className="text-[11px] font-semibold text-slate-600 mt-0.5 tabular-nums">
+                                                                        {pct}%
+                                                                    </span>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            ) : (
                                                 <tr>
-                                                    <td colSpan="3" className="px-4 py-8 text-center text-gray-500">Belum ada data target bulanan.</td>
+                                                    <td colSpan="3" className="px-4 py-10 text-center text-slate-500">
+                                                        Belum ada data target bulanan.
+                                                    </td>
                                                 </tr>
                                             )}
                                         </tbody>
@@ -965,66 +1436,128 @@ export default function Index({ auth, outlets, reports, target, allTargets, real
                         </div>
                     )}
 
-                    {/* Riwayat Kunjungan */}
+                    {/* Sidebar Riwayat Kunjungan */}
                     <div className="lg:col-span-1 min-w-0">
-                        <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 h-full min-w-0">
-                            <h3 className="font-bold text-base sm:text-lg text-gray-800 mb-4 sm:mb-6 border-b border-gray-100 pb-3 sm:pb-4">
-                                Riwayat Kunjungan
-                            </h3>
+                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+                            <div className="px-4 sm:px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                                <h3 className="font-bold text-base text-slate-900">
+                                    Riwayat Terbaru
+                                </h3>
+                                <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                                    {reports.length} Total
+                                </span>
+                            </div>
 
-                            {reports.length === 0 ? (
-                                <div className="text-center py-8 sm:py-10 text-gray-500 text-sm">
-                                    <MapPin className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-gray-300" />
-                                    <p>Belum ada riwayat hari ini</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-3 sm:space-y-4">
-                                    {reports.map(rep => (
-                                        <div key={rep.id} className="p-3.5 sm:p-4 rounded-2xl border border-gray-100 hover:shadow-md transition-shadow relative overflow-hidden min-w-0">
-                                            <div className={`absolute left-0 top-0 bottom-0 w-1 ${rep.visit_result === 'Closing / Deal' ? 'bg-emerald-500' : 'bg-blue-500'}`}></div>
-                                            <div className="pl-2.5 sm:pl-3 min-w-0">
-                                                <div className="flex justify-between items-start gap-2 mb-1.5 min-w-0">
-                                                    <h4 className="font-bold text-gray-800 text-sm break-words min-w-0 flex-1 leading-snug">{rep.outlet ? rep.outlet.name : 'Outlet Umum'}</h4>
-                                                    <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md shrink-0 tabular-nums">{rep.visit_time ? rep.visit_time.substring(0, 5) : '-'}</span>
+                            <div className="p-4 sm:p-5">
+                                {recentReports.length === 0 ? (
+                                    <div className="text-center py-8 text-slate-500 text-sm">
+                                        <MapPin className="w-9 h-9 mx-auto mb-2.5 text-slate-300" aria-hidden="true" />
+                                        <p className="font-medium text-slate-600">Belum ada riwayat laporan</p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Laporan yang Anda kirim akan muncul di sini.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {recentReports.map((rep) => (
+                                            <div
+                                                key={rep.id}
+                                                className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors min-w-0"
+                                            >
+                                                <div className="flex items-start justify-between gap-2 mb-1.5 min-w-0">
+                                                    <h4 className="font-bold text-slate-900 text-sm break-words min-w-0 flex-1 leading-snug">
+                                                        {rep.activity_type === 'Non-Kunjungan'
+                                                            ? 'Aktivitas Non-Kunjungan'
+                                                            : rep.outlet?.name || 'Outlet Umum'}
+                                                    </h4>
+                                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md shrink-0 tabular-nums">
+                                                        <Clock className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                                                        {rep.visit_time ? rep.visit_time.substring(0, 5) : '-'}
+                                                    </span>
                                                 </div>
-                                                <p className="text-xs text-gray-600 mb-1.5 break-words">{[rep.visit_type, rep.visit_result].filter(Boolean).join(' - ') || '-'}</p>
-                                                {rep.summary && (
-                                                    <p className="text-xs sm:text-sm text-gray-700 line-clamp-2 break-words">{rep.summary}</p>
+
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mb-1.5">
+                                                    <span className="tabular-nums">
+                                                        {rep.visit_date
+                                                            ? new Date(rep.visit_date).toLocaleDateString('id-ID', {
+                                                                  day: '2-digit',
+                                                                  month: 'short',
+                                                                  year: 'numeric',
+                                                              })
+                                                            : '-'}
+                                                    </span>
+                                                    {rep.visit_type && rep.activity_type === 'Kunjungan' && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                                                            {rep.visit_type}
+                                                        </span>
+                                                    )}
+                                                    {rep.pic_name && (
+                                                        <span className="inline-flex items-center gap-1 truncate">
+                                                            <Briefcase className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
+                                                            {rep.pic_name}
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {rep.visit_result && (
+                                                    <p className="text-xs text-slate-700 line-clamp-2 break-words leading-relaxed">
+                                                        {rep.visit_result}
+                                                    </p>
                                                 )}
                                             </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                                        ))}
+
+                                        {reports.length > 8 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('rekap_laporan')}
+                                                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                                            >
+                                                Lihat semua {reports.length} laporan
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Target Outlets Modal */}
+            {/* Modal Daftar Outlet Target */}
             <Modal show={selectedTarget !== null} onClose={() => setSelectedTarget(null)} maxWidth="lg">
-                <div className="flex justify-between items-center px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100 bg-gray-50 rounded-t-2xl gap-3">
-                    <h2 className="text-base sm:text-lg font-black text-gray-800">
-                        List Outlet Target
+                <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 bg-slate-50 rounded-t-2xl gap-3">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                        Daftar Outlet Target
                     </h2>
-                    <button onClick={() => setSelectedTarget(null)} className="text-gray-500 hover:text-gray-800 transition-colors bg-white hover:bg-gray-100 p-2 rounded-full shadow-sm min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setSelectedTarget(null)}
+                        aria-label="Tutup modal"
+                        className="text-slate-600 hover:text-slate-900 transition-colors bg-white hover:bg-slate-100 border border-slate-200 p-2 rounded-xl min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 cursor-pointer"
+                    >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
-                <div className="p-4 sm:p-6 overflow-y-auto max-h-[60vh] custom-scrollbar">
+                <div className="p-5 overflow-y-auto max-h-[60vh] custom-scrollbar">
                     {selectedTarget?.target_outlet_names?.length > 0 ? (
                         <ul className="space-y-2">
                             {selectedTarget.target_outlet_names.map((outletName, idx) => (
-                                <li key={idx} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 min-w-0">
-                                    <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                <li
+                                    key={idx}
+                                    className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200 min-w-0"
+                                >
+                                    <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-xs tabular-nums shrink-0">
                                         {idx + 1}
                                     </div>
-                                    <span className="font-semibold text-sm text-gray-700 break-words min-w-0 flex-1">{outletName}</span>
+                                    <span className="font-semibold text-sm text-slate-800 break-words min-w-0 flex-1">
+                                        {outletName}
+                                    </span>
                                 </li>
                             ))}
                         </ul>
                     ) : (
-                        <div className="text-center py-8 text-gray-500 italic text-sm">Tidak ada outlet.</div>
+                        <div className="text-center py-8 text-slate-500 text-sm">Tidak ada outlet target.</div>
                     )}
                 </div>
             </Modal>
