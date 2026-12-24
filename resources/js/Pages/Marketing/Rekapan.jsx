@@ -8,31 +8,31 @@ import CustomDateRangePicker from '@/Components/CustomDateRangePicker';
 import CustomMonthPicker from '@/Components/CustomMonthPicker';
 import CurrencyInput from '@/Components/CurrencyInput';
 import ExportDropdown from '@/Components/ExportDropdown';
+import OutletSuggestInput from '@/Components/OutletSuggestInput';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
+import DashboardIndividuView from './Partials/DashboardIndividuView';
+import DashboardTimView from './Partials/DashboardTimView';
+import RencanaKunjunganSection from './Partials/RencanaKunjunganSection';
 import { formatIndonesianDate } from '@/Utils/indonesianCalendar';
 import Swal from 'sweetalert2';
 import {
-    AlertTriangle,
     BarChart3,
+    Calendar,
     CalendarCheck,
-    CalendarClock,
-    CheckCircle2,
-    ClipboardCheck,
-    Clock,
     Download,
-    Edit3,
-    FileCheck2,
+    LayoutDashboard,
+    MapPin,
     MessageSquareText,
     Plus,
-    RefreshCw,
     RotateCcw,
     Search,
     SlidersHorizontal,
     TrendingUp,
+    Users,
     User as UserIcon,
     Wallet,
     X,
@@ -69,10 +69,25 @@ const statusChipClass = (item) => {
     return 'bg-slate-100 text-slate-800 border border-slate-300';
 };
 
+const getInitials = (name) => {
+    const parts = String(name || 'S').trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return String(name || 'S').slice(0, 2).toUpperCase();
+};
+
 export default function Rekapan({
     auth,
     dashboard,
+    individu,
+    team,
+    trend7Days = [],
     agenda = { overdue: [], today: [], upcoming: [] },
+    visitPlans = [],
+    todayPlans = [],
+    planDate,
+    ucRequests = [],
+    managementNotes = [],
+    outlets = [],
     potensiItems = [],
     penagihanItems = [],
     rutinItems = [],
@@ -84,11 +99,15 @@ export default function Rekapan({
 }) {
     const { flash } = usePage().props;
 
-    const [activeTab, setActiveTab] = useState('dashboard');
+    const [activeTab, setActiveTab] = useState('dasbor');
+    const [dashboardMode, setDashboardMode] = useState(
+        canViewAll && !filters.user_id ? 'tim' : 'individu'
+    );
     const [showMobileFilters, setShowMobileFilters] = useState(false);
 
     const [searchText, setSearchText] = useState(filters.search || '');
     const [selectedSales, setSelectedSales] = useState(filters.user_id || '');
+    const [periodMode, setPeriodMode] = useState(filters.period_mode || 'bulanan');
     const [filterMonth, setFilterMonth] = useState(filters.filter_month || '');
     const [dateRange, setDateRange] = useState({
         startDate: filters.start_date || '',
@@ -101,6 +120,17 @@ export default function Rekapan({
 
     const [editingItem, setEditingItem] = useState(null);
     const [evalItem, setEvalItem] = useState(null);
+    const [showPlanModal, setShowPlanModal] = useState(false);
+
+    const planForm = useForm({
+        user_id: canViewAll ? (filters.user_id || String(auth.user.id)) : String(auth.user.id),
+        outlet_id: '',
+        outlet_name: '',
+        city: '',
+        plan_date: planDate || dashboard?.today || '',
+        plan_time: '09:00',
+        purpose: '',
+    });
 
     const monitorForm = useForm({
         result_category: 'kunjungan_rutin',
@@ -131,7 +161,7 @@ export default function Rekapan({
                 title: 'Berhasil',
                 text: flash.success,
                 showConfirmButton: false,
-                timer: 1600,
+                timer: 1500,
             });
         } else if (flash?.error) {
             Swal.fire({
@@ -147,9 +177,11 @@ export default function Rekapan({
         const params = {
             search: overrides.search !== undefined ? overrides.search : searchText,
             user_id: canViewAll ? (overrides.user_id !== undefined ? overrides.user_id : selectedSales) : '',
+            period_mode: overrides.period_mode !== undefined ? overrides.period_mode : periodMode,
             filter_month: overrides.filter_month !== undefined ? overrides.filter_month : filterMonth,
             start_date: overrides.start_date !== undefined ? overrides.start_date : dateRange.startDate,
             end_date: overrides.end_date !== undefined ? overrides.end_date : dateRange.endDate,
+            plan_date: overrides.plan_date !== undefined ? overrides.plan_date : planDate,
         };
         const clean = {};
         Object.entries(params).forEach(([k, v]) => {
@@ -165,9 +197,95 @@ export default function Rekapan({
     const handleResetFilters = () => {
         setSearchText('');
         setSelectedSales('');
+        setPeriodMode('bulanan');
         setFilterMonth('');
         setDateRange({ startDate: '', endDate: '' });
+        if (canViewAll) setDashboardMode('tim');
         router.get(route('marketing.rekapan.index'), {}, { preserveState: true, preserveScroll: true });
+    };
+
+    const handleChangePeriodMode = (mode) => {
+        setPeriodMode(mode);
+        setFilterMonth('');
+        setDateRange({ startDate: '', endDate: '' });
+        applyFilters({ period_mode: mode, filter_month: '', start_date: '', end_date: '' });
+    };
+
+    const handleSelectSalesForIndividu = (userId) => {
+        const uidStr = String(userId);
+        setSelectedSales(uidStr);
+        setDashboardMode('individu');
+        setActiveTab('dasbor');
+        applyFilters({ user_id: uidStr });
+    };
+
+    const handleChangePlanDate = (nextDate) => {
+        applyFilters({ plan_date: nextDate });
+    };
+
+    const openAddPlanModal = () => {
+        planForm.clearErrors();
+        planForm.setData({
+            user_id: canViewAll ? (selectedSales || String(auth.user.id)) : String(auth.user.id),
+            outlet_id: '',
+            outlet_name: '',
+            city: '',
+            plan_date: planDate || dashboard?.today || '',
+            plan_time: '09:00',
+            purpose: '',
+        });
+        setShowPlanModal(true);
+    };
+
+    const submitPlanModal = (e) => {
+        e.preventDefault();
+        planForm.post(route('marketing.rekapan.plans.store'), {
+            preserveScroll: true,
+            onSuccess: () => setShowPlanModal(false),
+        });
+    };
+
+    const handleTogglePlan = (plan) => {
+        router.patch(route('marketing.rekapan.plans.toggle', plan.id), {}, { preserveScroll: true });
+    };
+
+    const handleDeletePlan = (plan) => {
+        Swal.fire({
+            title: 'Hapus Rencana Kunjungan?',
+            text: `Rencana kunjungan ke ${plan.outlet_name} akan dihapus.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#9c1a1c',
+            cancelButtonColor: '#475569',
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal',
+        }).then((res) => {
+            if (res.isConfirmed) {
+                router.delete(route('marketing.rekapan.plans.destroy', plan.id), { preserveScroll: true });
+            }
+        });
+    };
+
+    const handleAddManagementNote = (noteText, onDone) => {
+        router.post(
+            route('marketing.rekapan.notes.store'),
+            {
+                note: noteText,
+                period_month: dashboard?.selected_month || '',
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => onDone?.(),
+            }
+        );
+    };
+
+    const handleToggleManagementNote = (note) => {
+        router.patch(route('marketing.rekapan.notes.toggle', note.id), {}, { preserveScroll: true });
+    };
+
+    const handleDeleteManagementNote = (note) => {
+        router.delete(route('marketing.rekapan.notes.destroy', note.id), { preserveScroll: true });
     };
 
     const openMonitorModal = (item) => {
@@ -267,108 +385,15 @@ export default function Rekapan({
     );
 
     const tabs = [
-        {
-            key: 'dashboard',
-            label: 'Dashboard & Agenda',
-            icon: CalendarClock,
-            count: (dashboard?.agenda_today_count || 0) + (dashboard?.agenda_overdue_count || 0),
-        },
-        {
-            key: 'po',
-            label: 'Monitoring PO',
-            icon: TrendingUp,
-            count: potensiItems.length,
-        },
-        {
-            key: 'penagihan',
-            label: 'Janji Bayar',
-            icon: Wallet,
-            count: penagihanItems.length,
-        },
-        {
-            key: 'followup',
-            label: 'Jadwal Follow Up',
-            icon: CalendarCheck,
-            count: rutinItems.length,
-        },
-        {
-            key: 'evaluasi',
-            label: 'Evaluasi Manajemen',
-            icon: BarChart3,
-            count: salesEvaluation.length,
-        },
+        { key: 'dasbor', label: 'Dasbor', icon: LayoutDashboard },
+        { key: 'rencana', label: 'Rencana Kunjungan', icon: Calendar, count: visitPlans.length },
+        { key: 'po', label: 'Monitoring PO', icon: TrendingUp, count: potensiItems.length },
+        { key: 'penagihan', label: 'Janji Bayar', icon: Wallet, count: penagihanItems.length },
+        { key: 'followup', label: 'Follow Up', icon: CalendarCheck, count: rutinItems.length },
+        { key: 'evaluasi', label: 'Evaluasi', icon: BarChart3, count: salesEvaluation.length },
     ];
 
-    const renderAgendaList = (items, emptyText, badgeTone = 'default') => {
-        if (!items || items.length === 0) {
-            return (
-                <div className="px-4 py-6 text-center text-xs sm:text-sm text-slate-500">
-                    {emptyText}
-                </div>
-            );
-        }
-
-        return (
-            <div className="divide-y divide-slate-200">
-                {items.map((item) => {
-                    const detailLine =
-                        item.result_category === 'potensi_penjualan'
-                            ? `${item.interested_products || 'Potensi PO'} | Estimasi ${formatRp(item.estimated_value)}`
-                            : item.result_category === 'penagihan'
-                                ? `Tagihan ${formatRp(item.billing_amount)} | Terbayar ${formatRp(item.paid_amount)}`
-                                : item.follow_up_plan || item.visit_result || 'Follow up kunjungan outlet';
-
-                    return (
-                        <div
-                            key={item.id}
-                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
-                        >
-                            <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-bold text-sm text-slate-900 break-words">
-                                        {item.outlet_name}
-                                    </span>
-                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${statusChipClass(item)}`}>
-                                        {item.status_label}
-                                    </span>
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
-                                        {categoryLabel(item.result_category)}
-                                    </span>
-                                    {badgeTone === 'overdue' && item.overdue_days > 0 && (
-                                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-red-600 text-white text-[11px] font-bold tabular-nums">
-                                            Lewat {item.overdue_days} hari
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs text-slate-700 break-words">{detailLine}</p>
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                                    <span className="inline-flex items-center gap-1">
-                                        <UserIcon className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                                        {item.user_name}
-                                    </span>
-                                    <span className="tabular-nums">
-                                        Target: <strong className="text-slate-700">{formatIndonesianDate(item.due_date)}</strong>
-                                    </span>
-                                    {item.pic_name && <span>PIC: {item.pic_name}</span>}
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => openMonitorModal(item)}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-                                >
-                                    <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                                    Update Progres
-                                </button>
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-        );
-    };
+    const isTeamView = canViewAll && dashboardMode === 'tim';
 
     return (
         <AuthenticatedLayout
@@ -377,152 +402,109 @@ export default function Rekapan({
         >
             <Head title="Rekapan Marketing" />
 
-            <div className="pb-8 pt-0 space-y-5 min-w-0 max-w-full">
-                {/* Header & Aksi Cepat */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-lg sm:text-xl font-bold text-slate-900">
-                                Pusat Rekapan & Monitoring Sales
-                            </h3>
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
-                                Periode: {dashboard?.period_label || 'Bulan Ini'}
-                            </span>
+            <div className="pb-8 pt-0 space-y-4 sm:space-y-5 min-w-0 max-w-full">
+                {/* Banner Profil Sales / Manajemen (1 banner gelap MSI per DESIGN.md) */}
+                <div className="rounded-2xl bg-[#0D281D] text-white p-4 sm:p-5 shadow-sm border border-[#143D2C]">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5 min-w-0">
+                            <div className="w-12 h-12 rounded-2xl bg-white text-[#0D281D] flex items-center justify-center font-black text-base shrink-0">
+                                {isTeamView ? (
+                                    <Users className="w-6 h-6" aria-hidden="true" />
+                                ) : (
+                                    getInitials(individu?.name || auth.user?.name)
+                                )}
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-base sm:text-xl font-bold text-white truncate">
+                                        {isTeamView
+                                            ? 'Dashboard Manajemen & Performa Tim'
+                                            : individu?.name || auth.user?.name}
+                                    </h3>
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/15 text-[#D4ECDC] text-xs font-semibold">
+                                        {dashboard?.period_label || 'Bulan Ini'}
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#D4ECDC] mt-1">
+                                    <span>
+                                        {isTeamView
+                                            ? `${salesUsers.length} Sales Aktif · Ringkasan Kinerja & Evaluasi`
+                                            : individu?.position || 'Sales & Marketing'}
+                                    </span>
+                                    {!isTeamView && (
+                                        <span className="inline-flex items-center gap-1 font-semibold text-white">
+                                            <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                            <span className="truncate max-w-[260px] sm:max-w-[360px]">
+                                                {individu?.area_summary || 'Wilayah belum diatur'}
+                                            </span>
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                            Agenda hari ini, monitoring potensi PO, janji bayar penagihan, jadwal follow up, dan evaluasi manajemen.
-                        </p>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <Link
-                            href={route('marketing.index')}
-                            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors"
-                        >
-                            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            Input Kunjungan
-                        </Link>
-                        <div className="flex-1 sm:flex-none">
-                            <ExportDropdown
-                                pdfRoute={pdfRoute}
-                                excelRoute={excelRoute}
-                                trigger={
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {canViewAll && (
+                                <div className="inline-flex rounded-xl bg-[#143D2C] p-1 border border-white/10 w-full sm:w-auto">
                                     <button
                                         type="button"
-                                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-semibold transition-colors cursor-pointer"
+                                        onClick={() => {
+                                            setDashboardMode('tim');
+                                            if (selectedSales) {
+                                                setSelectedSales('');
+                                                applyFilters({ user_id: '' });
+                                            }
+                                        }}
+                                        className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                            dashboardMode === 'tim'
+                                                ? 'bg-white text-[#0D281D]'
+                                                : 'text-[#D4ECDC] hover:text-white'
+                                        }`}
                                     >
-                                        <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                        Unduh
+                                        Dashboard Tim
                                     </button>
-                                }
-                            />
-                        </div>
-                    </div>
-                </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDashboardMode('individu')}
+                                        className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                            dashboardMode === 'individu'
+                                                ? 'bg-white text-[#0D281D]'
+                                                : 'text-[#D4ECDC] hover:text-white'
+                                        }`}
+                                    >
+                                        Dashboard Individu
+                                    </button>
+                                </div>
+                            )}
 
-                {/* Panel Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row gap-2.5">
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                applyFilters();
-                            }}
-                            className="relative flex-1 min-w-0"
-                        >
-                            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                            <input
-                                type="text"
-                                value={searchText}
-                                onChange={(e) => setSearchText(e.target.value)}
-                                placeholder="Cari outlet, PIC, produk, no. PO, atau nama sales..."
-                                className="w-full min-h-[44px] pl-10 pr-24 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-blue-600"
-                            />
-                            <button
-                                type="submit"
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 min-h-[34px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                            <Link
+                                href={route('marketing.index')}
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
                             >
-                                Cari
-                            </button>
-                        </form>
+                                <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                Input Kunjungan
+                            </Link>
 
-                        <button
-                            type="button"
-                            onClick={() => setShowMobileFilters((prev) => !prev)}
-                            className="sm:hidden inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 cursor-pointer"
-                        >
-                            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-                            Filter Periode & Sales
-                        </button>
-                    </div>
-
-                    <div className={`${showMobileFilters ? 'grid' : 'hidden sm:grid'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center`}>
-                        <div className="lg:col-span-4 min-w-0">
-                            <CustomDateRangePicker
-                                value={dateRange}
-                                onChange={(range) => {
-                                    const nextRange = {
-                                        startDate: range?.startDate || '',
-                                        endDate: range?.endDate || '',
-                                    };
-                                    setDateRange(nextRange);
-                                    setFilterMonth('');
-                                    applyFilters({
-                                        start_date: nextRange.startDate,
-                                        end_date: nextRange.endDate,
-                                        filter_month: '',
-                                    });
-                                }}
-                                placeholder="Filter rentang tanggal..."
-                                displayFormat="DD MMM YYYY"
-                            />
-                        </div>
-
-                        <div className="lg:col-span-3 min-w-0">
-                            <CustomMonthPicker
-                                value={filterMonth}
-                                onChange={(val) => {
-                                    setFilterMonth(val);
-                                    setDateRange({ startDate: '', endDate: '' });
-                                    applyFilters({ filter_month: val, start_date: '', end_date: '' });
-                                }}
-                                placeholder="Filter bulan..."
-                                ariaLabel="Filter Bulan Rekapan"
-                            />
-                        </div>
-
-                        {canViewAll && (
-                            <div className="lg:col-span-3 min-w-0">
-                                <CustomSelect
-                                    value={selectedSales}
-                                    onChange={(val) => {
-                                        setSelectedSales(val);
-                                        applyFilters({ user_id: val });
-                                    }}
-                                    options={[
-                                        { value: '', label: 'Semua Sales' },
-                                        ...salesUsers.map((u) => ({ value: String(u.id), label: u.name })),
-                                    ]}
+                            <div className="flex-1 sm:flex-none">
+                                <ExportDropdown
+                                    pdfRoute={pdfRoute}
+                                    excelRoute={excelRoute}
+                                    trigger={
+                                        <button
+                                            type="button"
+                                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                        >
+                                            <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                            Unduh
+                                        </button>
+                                    }
                                 />
                             </div>
-                        )}
-
-                        <div className={`${canViewAll ? 'lg:col-span-2' : 'lg:col-span-5'} flex justify-end`}>
-                            {hasActiveFilter && (
-                                <button
-                                    type="button"
-                                    onClick={handleResetFilters}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
-                                >
-                                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                                    Reset Filter
-                                </button>
-                            )}
                         </div>
                     </div>
                 </div>
 
-                {/* Tab Navigasi 5 Bagian Alur */}
+                {/* Tab Navigasi 6 Bagian (Scrollable halus di HP tanpa teks terpotong) */}
                 <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
                     <div className="flex items-center overflow-x-auto hide-scrollbar sm:flex-wrap gap-1.5">
                         {tabs.map((tab) => {
@@ -541,225 +523,193 @@ export default function Rekapan({
                                 >
                                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                                     <span>{tab.label}</span>
-                                    <span
-                                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
-                                            active ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
-                                        }`}
-                                    >
-                                        {tab.count}
-                                    </span>
+                                    {typeof tab.count === 'number' && (
+                                        <span
+                                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
+                                                active ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
+                                            }`}
+                                        >
+                                            {tab.count}
+                                        </span>
+                                    )}
                                 </button>
                             );
                         })}
                     </div>
                 </div>
 
-                {/* TAB 1: DASHBOARD OTOMATIS & AGENDA HARI INI */}
-                {activeTab === 'dashboard' && (
-                    <div className="space-y-5">
-                        {/* 4 Kartu KPI Otomatis */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                                        <CalendarClock className="w-5 h-5" aria-hidden="true" />
-                                    </div>
-                                    {(dashboard?.agenda_overdue_count || 0) > 0 && (
-                                        <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[11px] font-bold tabular-nums">
-                                            {dashboard.agenda_overdue_count} Terlambat
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-3">
-                                    Agenda Hari Ini
-                                </p>
-                                <div className="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
-                                    {dashboard?.agenda_today_count || 0}
-                                </div>
-                                <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                                    {dashboard?.agenda_upcoming_count || 0} jadwal dalam 7 hari ke depan
-                                </p>
-                            </div>
+                {/* Bar Periode Cepat & Filter */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-3">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                        {/* Toggle Periode Harian / Mingguan / Bulanan */}
+                        <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 w-full md:w-auto">
+                            {[
+                                { key: 'harian', label: 'Harian' },
+                                { key: 'mingguan', label: 'Mingguan' },
+                                { key: 'bulanan', label: 'Bulanan' },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => handleChangePeriodMode(opt.key)}
+                                    className={`flex-1 md:flex-none min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                        periodMode === opt.key && !filterMonth && !dateRange.startDate
+                                            ? 'bg-blue-600 text-white shadow-sm'
+                                            : 'text-slate-700 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Search + Mobile Filter Toggle */}
+                        <div className="flex gap-2 flex-1 md:max-w-md">
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    applyFilters();
+                                }}
+                                className="relative flex-1 min-w-0"
+                            >
+                                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                                <input
+                                    type="text"
+                                    value={searchText}
+                                    onChange={(e) => setSearchText(e.target.value)}
+                                    placeholder="Cari outlet, PIC, produk, atau sales..."
+                                    className="w-full min-h-[42px] pl-9 pr-16 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:ring-blue-600"
+                                />
+                                <button
+                                    type="submit"
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 min-h-[32px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                                >
+                                    Cari
+                                </button>
+                            </form>
 
                             <button
                                 type="button"
-                                onClick={() => setActiveTab('po')}
-                                className="text-left bg-white rounded-2xl border border-slate-200 hover:border-blue-600 shadow-sm p-4 sm:p-5 transition-colors cursor-pointer"
+                                onClick={() => setShowMobileFilters((prev) => !prev)}
+                                aria-label="Buka filter lanjutan"
+                                className="sm:hidden min-w-[42px] min-h-[42px] rounded-xl border border-slate-300 bg-white text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
                             >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                                        <TrendingUp className="w-5 h-5" aria-hidden="true" />
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold tabular-nums">
-                                        {dashboard?.potensi?.conversion_rate || 0}% PO
-                                    </span>
-                                </div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-3">
-                                    Potensi Penjualan
-                                </p>
-                                <div className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums mt-0.5 truncate">
-                                    {formatRp(dashboard?.potensi?.estimated_total || 0)}
-                                </div>
-                                <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                                    {dashboard?.potensi?.po_terbit || 0} PO terbit dari {dashboard?.potensi?.total || 0} prospek
-                                </p>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('penagihan')}
-                                className="text-left bg-white rounded-2xl border border-slate-200 hover:border-blue-600 shadow-sm p-4 sm:p-5 transition-colors cursor-pointer"
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                                        <Wallet className="w-5 h-5" aria-hidden="true" />
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold tabular-nums">
-                                        {dashboard?.penagihan?.collection_rate || 0}% Bayar
-                                    </span>
-                                </div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-3">
-                                    Monitoring Janji Bayar
-                                </p>
-                                <div className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums mt-0.5 truncate">
-                                    {formatRp(dashboard?.penagihan?.billing_total || 0)}
-                                </div>
-                                <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                                    Terbayar {formatRp(dashboard?.penagihan?.paid_total || 0)} ({dashboard?.penagihan?.overdue || 0} lewat janji)
-                                </p>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setActiveTab('followup')}
-                                className="text-left bg-white rounded-2xl border border-slate-200 hover:border-blue-600 shadow-sm p-4 sm:p-5 transition-colors cursor-pointer"
-                            >
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                                        <CalendarCheck className="w-5 h-5" aria-hidden="true" />
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-bold tabular-nums">
-                                        {dashboard?.rutin?.completion_rate || 0}% Selesai
-                                    </span>
-                                </div>
-                                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mt-3">
-                                    Jadwal Follow Up
-                                </p>
-                                <div className="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
-                                    {dashboard?.rutin?.scheduled || 0}
-                                    <span className="text-sm font-medium text-slate-500 ml-1">Aktif</span>
-                                </div>
-                                <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                                    {dashboard?.rutin?.done || 0} selesai dari {dashboard?.rutin?.total || 0} kunjungan rutin
-                                </p>
+                                <SlidersHorizontal className="w-4 h-4" />
                             </button>
                         </div>
+                    </div>
 
-                        {/* Ringkasan Konversi 3 Jalur Hasil */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
-                            <h4 className="text-sm font-bold text-slate-900 mb-3.5">
-                                Progres Otomatis 3 Jalur Hasil Kunjungan
-                            </h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                {[
-                                    {
-                                        title: 'Potensi Penjualan: Monitoring PO',
-                                        pct: dashboard?.potensi?.conversion_rate || 0,
-                                        meta: `${dashboard?.potensi?.po_terbit || 0} PO terbit / ${dashboard?.potensi?.active || 0} berjalan`,
-                                        value: `PO Aktual: ${formatRp(dashboard?.potensi?.actual_po_total || 0)}`,
-                                    },
-                                    {
-                                        title: 'Penagihan: Monitoring Janji Bayar',
-                                        pct: dashboard?.penagihan?.collection_rate || 0,
-                                        meta: `${dashboard?.penagihan?.lunas || 0} lunas / ${dashboard?.penagihan?.waiting || 0} menunggu`,
-                                        value: `Terbayar: ${formatRp(dashboard?.penagihan?.paid_total || 0)}`,
-                                    },
-                                    {
-                                        title: 'Kunjungan Rutin: Jadwal Follow Up',
-                                        pct: dashboard?.rutin?.completion_rate || 0,
-                                        meta: `${dashboard?.rutin?.done || 0} selesai / ${dashboard?.rutin?.overdue || 0} terlambat`,
-                                        value: `Total Kunjungan Periode: ${dashboard?.total_visits || 0}`,
-                                    },
-                                ].map((track) => (
-                                    <div key={track.title} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-xs font-bold text-slate-800">{track.title}</span>
-                                            <span className="text-xs font-bold text-slate-900 tabular-nums">{track.pct}%</span>
-                                        </div>
-                                        <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                                            <div
-                                                className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                                                style={{ width: `${Math.min(100, track.pct)}%` }}
-                                            />
-                                        </div>
-                                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600 tabular-nums">
-                                            <span>{track.meta}</span>
-                                            <span className="font-semibold text-slate-800">{track.value}</span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                    <div className={`${showMobileFilters ? 'grid' : 'hidden sm:grid'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center pt-1 border-t border-slate-100`}>
+                        <div className="lg:col-span-4 min-w-0">
+                            <CustomDateRangePicker
+                                value={dateRange}
+                                onChange={(range) => {
+                                    const nextRange = {
+                                        startDate: range?.startDate || '',
+                                        endDate: range?.endDate || '',
+                                    };
+                                    setDateRange(nextRange);
+                                    setFilterMonth('');
+                                    applyFilters({
+                                        start_date: nextRange.startDate,
+                                        end_date: nextRange.endDate,
+                                        filter_month: '',
+                                    });
+                                }}
+                                placeholder="Rentang tanggal..."
+                                displayFormat="DD MMM YYYY"
+                            />
                         </div>
 
-                        {/* Panel Agenda Hari Ini & Prioritas */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
-                                        <h4 className="text-sm font-bold text-slate-900">
-                                            Lewat Jadwal / Perlu Tindak Lanjut
-                                        </h4>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-xs font-bold tabular-nums">
-                                        {agenda.overdue?.length || 0}
-                                    </span>
-                                </div>
-                                {renderAgendaList(
-                                    agenda.overdue,
-                                    'Tidak ada agenda yang terlambat. Semua jadwal terkendali.',
-                                    'overdue'
-                                )}
-                            </div>
-
-                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                                <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <Clock className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />
-                                        <h4 className="text-sm font-bold text-slate-900">
-                                            Agenda Hari Ini ({formatIndonesianDate(dashboard?.today)})
-                                        </h4>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold tabular-nums">
-                                        {agenda.today?.length || 0}
-                                    </span>
-                                </div>
-                                {renderAgendaList(
-                                    agenda.today,
-                                    'Belum ada target PO, janji bayar, atau follow up yang jatuh hari ini.'
-                                )}
-                            </div>
+                        <div className="lg:col-span-3 min-w-0">
+                            <CustomMonthPicker
+                                value={filterMonth}
+                                onChange={(val) => {
+                                    setFilterMonth(val);
+                                    setDateRange({ startDate: '', endDate: '' });
+                                    applyFilters({ filter_month: val, start_date: '', end_date: '' });
+                                }}
+                                placeholder="Pilih bulan..."
+                                ariaLabel="Filter Bulan Rekapan"
+                            />
                         </div>
 
-                        {/* Jadwal 7 Hari Ke Depan */}
-                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                                <h4 className="text-sm font-bold text-slate-900">
-                                    Agenda 7 Hari Ke Depan
-                                </h4>
-                                <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                                    {agenda.upcoming?.length || 0} Agenda
-                                </span>
+                        {canViewAll && (
+                            <div className="lg:col-span-3 min-w-0">
+                                <CustomSelect
+                                    value={selectedSales}
+                                    onChange={(val) => {
+                                        setSelectedSales(val);
+                                        setDashboardMode(val ? 'individu' : 'tim');
+                                        applyFilters({ user_id: val });
+                                    }}
+                                    options={[
+                                        { value: '', label: 'Semua Sales (Tim)' },
+                                        ...salesUsers.map((u) => ({ value: String(u.id), label: u.name })),
+                                    ]}
+                                />
                             </div>
-                            {renderAgendaList(
-                                agenda.upcoming,
-                                'Belum ada jadwal dalam 7 hari ke depan.'
+                        )}
+
+                        <div className={`${canViewAll ? 'lg:col-span-2' : 'lg:col-span-5'} flex justify-end`}>
+                            {hasActiveFilter && (
+                                <button
+                                    type="button"
+                                    onClick={handleResetFilters}
+                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Reset
+                                </button>
                             )}
                         </div>
                     </div>
+                </div>
+
+                {/* TAB 1: DASBOR (Mode Tim / CEO atau Mode Individu Sales) */}
+                {activeTab === 'dasbor' &&
+                    (isTeamView ? (
+                        <DashboardTimView
+                            team={team}
+                            salesEvaluation={salesEvaluation}
+                            managementNotes={managementNotes}
+                            canEvaluate={canEvaluate}
+                            onSelectSalesForIndividu={handleSelectSalesForIndividu}
+                            onAddNote={handleAddManagementNote}
+                            onToggleNote={handleToggleManagementNote}
+                            onDeleteNote={handleDeleteManagementNote}
+                        />
+                    ) : (
+                        <DashboardIndividuView
+                            individu={individu}
+                            dashboard={dashboard}
+                            trend7Days={trend7Days}
+                            todayPlans={todayPlans}
+                            agenda={agenda}
+                            onTogglePlan={handleTogglePlan}
+                            onOpenAddPlan={openAddPlanModal}
+                            onOpenMonitor={openMonitorModal}
+                            onGoToTab={setActiveTab}
+                            statusChipClass={statusChipClass}
+                        />
+                    ))}
+
+                {/* TAB 2: RENCANA KUNJUNGAN, PERJALANAN LUAR KOTA & WILAYAH KERJA */}
+                {activeTab === 'rencana' && (
+                    <RencanaKunjunganSection
+                        planDate={planDate || dashboard?.today}
+                        onChangePlanDate={handleChangePlanDate}
+                        visitPlans={visitPlans}
+                        onOpenAddPlan={openAddPlanModal}
+                        onTogglePlan={handleTogglePlan}
+                        onDeletePlan={handleDeletePlan}
+                        ucRequests={ucRequests}
+                        areaBreakdown={individu?.area_breakdown || []}
+                        individu={individu}
+                    />
                 )}
 
-                {/* TAB 2: MONITORING PO */}
+                {/* TAB 3: MONITORING PO */}
                 {activeTab === 'po' && (
                     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                         <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -892,7 +842,7 @@ export default function Rekapan({
                     </div>
                 )}
 
-                {/* TAB 3: MONITORING JANJI BAYAR */}
+                {/* TAB 4: MONITORING JANJI BAYAR */}
                 {activeTab === 'penagihan' && (
                     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                         <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1016,7 +966,7 @@ export default function Rekapan({
                     </div>
                 )}
 
-                {/* TAB 4: JADWAL FOLLOW UP */}
+                {/* TAB 5: JADWAL FOLLOW UP */}
                 {activeTab === 'followup' && (
                     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                         <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1134,10 +1084,9 @@ export default function Rekapan({
                     </div>
                 )}
 
-                {/* TAB 5: EVALUASI MANAJEMEN */}
+                {/* TAB 6: EVALUASI MANAJEMEN */}
                 {activeTab === 'evaluasi' && (
                     <div className="space-y-5">
-                        {/* Tabel Performa Per Sales */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
                                 <h4 className="text-base font-bold text-slate-900">
@@ -1167,7 +1116,13 @@ export default function Rekapan({
                                                     className="block md:table-row mb-3 md:mb-0 bg-white border border-slate-200 md:border-0 rounded-2xl md:rounded-none p-4 md:p-0 hover:bg-slate-50"
                                                 >
                                                     <td className="block md:table-cell px-0 md:px-4 py-1.5 md:py-3">
-                                                        <div className="font-bold text-slate-900">{row.name}</div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelectSalesForIndividu(row.user_id)}
+                                                            className="font-bold text-slate-900 hover:text-blue-700 hover:underline text-left cursor-pointer"
+                                                        >
+                                                            {row.name}
+                                                        </button>
                                                         <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                                                             Catatan evaluasi: {row.evaluated_notes_count}
                                                         </div>
@@ -1222,19 +1177,16 @@ export default function Rekapan({
                             </div>
                         </div>
 
-                        {/* Daftar Catatan Evaluasi Per Kunjungan */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                                <div>
-                                    <h4 className="text-base font-bold text-slate-900">
-                                        Catatan Evaluasi & Arahan Manajemen
-                                    </h4>
-                                    <p className="text-xs text-slate-600 mt-0.5">
-                                        {canEvaluate
-                                            ? 'Berikan catatan evaluasi atau arahan langsung pada setiap hasil kunjungan.'
-                                            : 'Arahan dan evaluasi manajemen atas kunjungan Anda tampil di sini.'}
-                                    </p>
-                                </div>
+                            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
+                                <h4 className="text-base font-bold text-slate-900">
+                                    Catatan Evaluasi & Arahan Manajemen per Kunjungan
+                                </h4>
+                                <p className="text-xs text-slate-600 mt-0.5">
+                                    {canEvaluate
+                                        ? 'Berikan catatan evaluasi atau arahan langsung pada setiap hasil kunjungan.'
+                                        : 'Arahan dan evaluasi manajemen atas kunjungan Anda tampil di sini.'}
+                                </p>
                             </div>
 
                             <div className="divide-y divide-slate-200">
@@ -1291,6 +1243,131 @@ export default function Rekapan({
                     </div>
                 )}
             </div>
+
+            {/* MODAL BUAT RENCANA KUNJUNGAN */}
+            <Modal show={showPlanModal} onClose={() => setShowPlanModal(false)} maxWidth="lg">
+                <form onSubmit={submitPlanModal}>
+                    <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 rounded-t-2xl flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                                Buat Rencana Kunjungan
+                            </h3>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                                Jadwalkan kunjungan outlet agar muncul di Agenda & Rencana Harian.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowPlanModal(false)}
+                            aria-label="Tutup modal rencana"
+                            className="min-w-[44px] min-h-[44px] rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer shrink-0"
+                        >
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <div className="p-5 space-y-4">
+                        {canViewAll && salesUsers.length > 0 && (
+                            <div>
+                                <InputLabel value="Sales" className="text-xs font-semibold text-slate-700 mb-1" />
+                                <CustomSelect
+                                    value={planForm.data.user_id}
+                                    onChange={(val) => planForm.setData('user_id', val)}
+                                    options={salesUsers.map((u) => ({ value: String(u.id), label: u.name }))}
+                                />
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <InputLabel value="Tanggal Rencana *" className="text-xs font-semibold text-slate-700 mb-1" />
+                                <CustomDatePicker
+                                    value={planForm.data.plan_date}
+                                    onChange={(val) => planForm.setData('plan_date', val)}
+                                    required
+                                    ariaLabel="Tanggal Rencana Kunjungan"
+                                />
+                                <InputError message={planForm.errors.plan_date} className="mt-1" />
+                            </div>
+
+                            <div>
+                                <InputLabel htmlFor="plan_time" value="Jam Rencana" className="text-xs font-semibold text-slate-700 mb-1" />
+                                <input
+                                    id="plan_time"
+                                    type="time"
+                                    value={planForm.data.plan_time}
+                                    onChange={(e) => planForm.setData('plan_time', e.target.value)}
+                                    className="block w-full min-h-[44px] rounded-xl border-slate-300 text-sm text-slate-900 focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <InputLabel htmlFor="plan-outlet-name" value="Nama Outlet *" className="text-xs font-semibold text-slate-700 mb-1" />
+                            <OutletSuggestInput
+                                id="plan-outlet-name"
+                                value={planForm.data.outlet_name}
+                                selectedOutletId={planForm.data.outlet_id}
+                                outlets={outlets}
+                                onChangeText={(txt) =>
+                                    planForm.setData((prev) => ({ ...prev, outlet_name: txt, outlet_id: '' }))
+                                }
+                                onSelectOutlet={(outlet) =>
+                                    planForm.setData((prev) => ({
+                                        ...prev,
+                                        outlet_id: outlet.id,
+                                        outlet_name: outlet.name || '',
+                                        city: outlet.marketing_area?.name || outlet.city || prev.city,
+                                    }))
+                                }
+                                onClear={() =>
+                                    planForm.setData((prev) => ({ ...prev, outlet_id: '', outlet_name: '' }))
+                                }
+                                placeholder="Ketik nama outlet tujuan..."
+                            />
+                            <InputError message={planForm.errors.outlet_name} className="mt-1" />
+                        </div>
+
+                        <div>
+                            <InputLabel htmlFor="plan_city" value="Wilayah / Kota" className="text-xs font-semibold text-slate-700 mb-1" />
+                            <TextInput
+                                id="plan_city"
+                                value={planForm.data.city}
+                                onChange={(e) => planForm.setData('city', e.target.value)}
+                                className="w-full min-h-[44px] text-sm"
+                                placeholder="Mis. Makassar / Maros"
+                            />
+                        </div>
+
+                        <div>
+                            <InputLabel htmlFor="plan_purpose" value="Tujuan / Agenda Kunjungan" className="text-xs font-semibold text-slate-700 mb-1" />
+                            <TextInput
+                                id="plan_purpose"
+                                value={planForm.data.purpose}
+                                onChange={(e) => planForm.setData('purpose', e.target.value)}
+                                className="w-full min-h-[44px] text-sm"
+                                placeholder="Mis. Kunjungan rutin & penawaran produk / Follow up PO"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                        <SecondaryButton
+                            type="button"
+                            onClick={() => setShowPlanModal(false)}
+                            className="w-full sm:w-auto justify-center min-h-[44px]"
+                        >
+                            Batal
+                        </SecondaryButton>
+                        <PrimaryButton
+                            disabled={planForm.processing}
+                            className="w-full sm:w-auto justify-center min-h-[44px]"
+                        >
+                            {planForm.processing ? 'Menyimpan...' : 'Simpan Rencana'}
+                        </PrimaryButton>
+                    </div>
+                </form>
+            </Modal>
 
             {/* MODAL UPDATE PROGRES MONITORING */}
             <Modal show={editingItem !== null} onClose={() => setEditingItem(null)} maxWidth="xl">

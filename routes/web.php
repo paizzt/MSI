@@ -203,8 +203,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/marketing/recap-all/pdf', [\App\Http\Controllers\MarketingRecapController::class, 'exportPdf'])->name('marketing.recap.pdf')->middleware('can.pdf');
     Route::get('/marketing/recap-all/excel', [\App\Http\Controllers\MarketingRecapController::class, 'exportExcel'])->name('marketing.recap.excel');
 
-    // Rekapan Marketing (Agenda Hari Ini, Monitoring PO, Janji Bayar, Follow Up & Evaluasi Manajemen)
+    // Rekapan Marketing (Dashboard Individu & Tim, Rencana Kunjungan, Monitoring PO, Janji Bayar, Follow Up & Evaluasi Manajemen)
     Route::get('/marketing/rekapan', [\App\Http\Controllers\MarketingRekapanController::class, 'index'])->name('marketing.rekapan.index');
+    Route::post('/marketing/rekapan/plans', [\App\Http\Controllers\MarketingRekapanController::class, 'storePlan'])->name('marketing.rekapan.plans.store');
+    Route::patch('/marketing/rekapan/plans/{plan}/toggle', [\App\Http\Controllers\MarketingRekapanController::class, 'togglePlan'])->name('marketing.rekapan.plans.toggle');
+    Route::delete('/marketing/rekapan/plans/{plan}', [\App\Http\Controllers\MarketingRekapanController::class, 'destroyPlan'])->name('marketing.rekapan.plans.destroy');
+    Route::post('/marketing/rekapan/notes', [\App\Http\Controllers\MarketingRekapanController::class, 'storeNote'])->name('marketing.rekapan.notes.store');
+    Route::patch('/marketing/rekapan/notes/{note}/toggle', [\App\Http\Controllers\MarketingRekapanController::class, 'toggleNote'])->name('marketing.rekapan.notes.toggle');
+    Route::delete('/marketing/rekapan/notes/{note}', [\App\Http\Controllers\MarketingRekapanController::class, 'destroyNote'])->name('marketing.rekapan.notes.destroy');
     Route::put('/marketing/rekapan/{report}/monitoring', [\App\Http\Controllers\MarketingRekapanController::class, 'updateMonitoring'])->name('marketing.rekapan.update');
     Route::put('/marketing/rekapan/{report}/evaluation', [\App\Http\Controllers\MarketingRekapanController::class, 'updateEvaluation'])->name('marketing.rekapan.evaluation');
     Route::get('/marketing/rekapan/export-pdf', [\App\Http\Controllers\MarketingRekapanController::class, 'exportPdf'])->name('marketing.rekapan.export.pdf')->middleware('can.pdf');
