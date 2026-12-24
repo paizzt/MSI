@@ -23,6 +23,7 @@ import {
     Building2,
     ArrowLeft,
     Tag,
+    CreditCard,
 } from 'lucide-react';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
@@ -290,6 +291,7 @@ export default function Index({
                   .filter(Boolean)
             : [],
         jenis_barang: filters?.jenis_barang || '',
+        metode_pembayaran: filters?.metode_pembayaran || '',
         outlet_id: filters?.outlet_id ? String(filters.outlet_id) : '',
         nama_sales: filters?.nama_sales || '',
         search: filters?.search || '',
@@ -355,6 +357,7 @@ export default function Index({
             tahun: '',
             company_id: [],
             jenis_barang: '',
+            metode_pembayaran: '',
             outlet_id: '',
             nama_sales: '',
             search: '',
@@ -366,6 +369,7 @@ export default function Index({
             filterData.tahun ||
             filterData.company_id.length > 0 ||
             filterData.jenis_barang ||
+            filterData.metode_pembayaran ||
             filterData.outlet_id ||
             filterData.nama_sales ||
             filterData.search.trim()
@@ -396,6 +400,7 @@ export default function Index({
         total: '',
         grand_total: '',
         jenis_barang: '',
+        metode_pembayaran: '',
     });
 
     useEffect(() => {
@@ -451,6 +456,7 @@ export default function Index({
                 total: item.total !== null && item.total !== undefined ? Number(item.total) : '',
                 grand_total: item.grand_total || '',
                 jenis_barang: item.jenis_barang || '',
+                metode_pembayaran: item.metode_pembayaran ? String(item.metode_pembayaran).toUpperCase() : '',
             });
         } else {
             setEditingItem(null);
@@ -1254,6 +1260,7 @@ export default function Index({
                                         'Total',
                                         'Grand Total',
                                         'Jenis Brg',
+                                        'Pembayaran',
                                     ]}
                                 />
                             </div>
@@ -1318,7 +1325,7 @@ export default function Index({
                                 />
                             </div>
 
-                            <div className="relative z-10 min-w-0 sm:col-span-1 lg:col-span-3">
+                            <div className="relative z-10 min-w-0 sm:col-span-1 lg:col-span-2">
                                 <CustomSelect
                                     options={[
                                         { value: '', label: 'Semua Jenis Barang' },
@@ -1330,6 +1337,21 @@ export default function Index({
                                     icon={Package}
                                     searchable={false}
                                     placeholder="Semua Jenis"
+                                />
+                            </div>
+
+                            <div className="relative z-10 min-w-0 sm:col-span-1 lg:col-span-2">
+                                <CustomSelect
+                                    options={[
+                                        { value: '', label: 'Semua Pembayaran' },
+                                        { value: 'CASH', label: 'Cash' },
+                                        { value: 'KREDIT', label: 'Kredit' },
+                                    ]}
+                                    value={filterData.metode_pembayaran}
+                                    onChange={(val) => applyFilter('metode_pembayaran', val)}
+                                    icon={CreditCard}
+                                    searchable={false}
+                                    placeholder="Pembayaran"
                                 />
                             </div>
 
@@ -1346,7 +1368,7 @@ export default function Index({
                                 />
                             </div>
 
-                            <div className="flex items-center gap-2 min-w-0 sm:col-span-2 lg:col-span-5">
+                            <div className="flex items-center gap-2 min-w-0 sm:col-span-2 lg:col-span-4">
                                 <div className="relative flex-1 min-w-0">
                                     <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                                     <TextInput
@@ -1682,17 +1704,30 @@ export default function Index({
                                                     <span className="text-xs font-extrabold text-blue-700 tabular-nums block">
                                                         {formatRupiah(item.grand_total || item.total || 0)}
                                                     </span>
-                                                    {item.jenis_barang && (
-                                                        <span
-                                                            className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                                                                item.jenis_barang === 'BMHP'
-                                                                    ? 'bg-blue-600 text-white'
-                                                                    : 'bg-msi-blue-600 text-white'
-                                                            }`}
-                                                        >
-                                                            {item.jenis_barang}
-                                                        </span>
-                                                    )}
+                                                    <div className="flex items-center justify-end gap-1 mt-1 flex-wrap">
+                                                        {item.jenis_barang && (
+                                                            <span
+                                                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                                                                    item.jenis_barang === 'BMHP'
+                                                                        ? 'bg-blue-600 text-white'
+                                                                        : 'bg-msi-blue-600 text-white'
+                                                                }`}
+                                                            >
+                                                                {item.jenis_barang}
+                                                            </span>
+                                                        )}
+                                                        {item.metode_pembayaran && (
+                                                            <span
+                                                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                                                    String(item.metode_pembayaran).toUpperCase() === 'CASH'
+                                                                        ? 'bg-white text-blue-700 border-blue-600'
+                                                                        : 'bg-white text-amber-800 border-amber-600'
+                                                                }`}
+                                                            >
+                                                                {String(item.metode_pembayaran).toUpperCase() === 'CASH' ? 'Cash' : 'Kredit'}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -1751,6 +1786,7 @@ export default function Index({
                                             <th className="px-4 py-3.5 whitespace-nowrap">Tanggal</th>
                                             <th className="px-4 py-3.5">Pelanggan &amp; PT</th>
                                             <th className="px-4 py-3.5 whitespace-nowrap">Jenis</th>
+                                            <th className="px-4 py-3.5 whitespace-nowrap">Pembayaran</th>
                                             <th className="px-4 py-3.5">Sales</th>
                                             <th className="px-4 py-3.5">Produk &amp; Brand</th>
                                             <th className="px-4 py-3.5 whitespace-nowrap text-right">Qty</th>
@@ -1785,6 +1821,21 @@ export default function Index({
                                                                 }`}
                                                             >
                                                                 {item.jenis_barang}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-slate-400">-</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-3.5 whitespace-nowrap">
+                                                        {item.metode_pembayaran ? (
+                                                            <span
+                                                                className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-bold border ${
+                                                                    String(item.metode_pembayaran).toUpperCase() === 'CASH'
+                                                                        ? 'bg-white text-blue-700 border-blue-600'
+                                                                        : 'bg-white text-amber-800 border-amber-600'
+                                                                }`}
+                                                            >
+                                                                {String(item.metode_pembayaran).toUpperCase() === 'CASH' ? 'Cash' : 'Kredit'}
                                                             </span>
                                                         ) : (
                                                             <span className="text-slate-400">-</span>
@@ -1845,7 +1896,7 @@ export default function Index({
                                             ))
                                         ) : (
                                             <tr>
-                                                <td colSpan="8" className="px-6 py-12 text-center text-slate-600">
+                                                <td colSpan="9" className="px-6 py-12 text-center text-slate-600">
                                                     Belum ada data penjualan yang cocok.
                                                 </td>
                                             </tr>
@@ -2033,6 +2084,23 @@ export default function Index({
                                     onChange={(e) => setData('brand', e.target.value)}
                                 />
                                 <InputError message={errors.brand} className="mt-2" />
+                            </div>
+                            <div>
+                                <InputLabel htmlFor="metode_pembayaran" value="Pembayaran (Cash / Kredit)" />
+                                <div className="mt-1">
+                                    <CustomSelect
+                                        options={[
+                                            { value: '', label: 'Pilih Cash / Kredit' },
+                                            { value: 'CASH', label: 'Cash' },
+                                            { value: 'KREDIT', label: 'Kredit' },
+                                        ]}
+                                        value={data.metode_pembayaran}
+                                        onChange={(val) => setData('metode_pembayaran', val)}
+                                        searchable={false}
+                                        placeholder="Pilih Cash / Kredit"
+                                    />
+                                </div>
+                                <InputError message={errors.metode_pembayaran} className="mt-2" />
                             </div>
                             <div className="md:col-span-3">
                                 <InputLabel value="Ambil dari Stok Gudang (Opsional, otomatis potong stok)" />

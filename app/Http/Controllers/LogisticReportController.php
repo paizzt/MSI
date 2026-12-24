@@ -90,6 +90,10 @@ class LogisticReportController extends Controller
             $query->where('jenis_barang', $request->input('jenis_barang'));
         }
 
+        if ($request->filled('metode_pembayaran')) {
+            $query->whereRaw('UPPER(TRIM(metode_pembayaran)) = ?', [strtoupper(trim((string) $request->input('metode_pembayaran')))]);
+        }
+
         if ($request->filled('outlet_id')) {
             $query->where('outlet_id', $request->input('outlet_id'));
         }
@@ -103,6 +107,7 @@ class LogisticReportController extends Controller
                     ->orWhere('no_faktur', 'like', "%{$search}%")
                     ->orWhere('id_paket', 'like', "%{$search}%")
                     ->orWhere('jenis_pelanggan', 'like', "%{$search}%")
+                    ->orWhere('metode_pembayaran', 'like', "%{$search}%")
                     ->orWhere('tanggal', 'like', "%{$search}%")
                     ->orWhereHas('outlet', fn ($oq) => $oq->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('company', fn ($cq) => $cq->where('name', 'like', "%{$search}%"));
@@ -577,13 +582,17 @@ class LogisticReportController extends Controller
             if (Schema::hasTable('logistic_reports')) {
                 $missingStockId = !Schema::hasColumn('logistic_reports', 'warehouse_stock_id');
                 $missingDeducted = !Schema::hasColumn('logistic_reports', 'stock_deducted_qty');
-                if ($missingStockId || $missingDeducted) {
-                    Schema::table('logistic_reports', function (Blueprint $table) use ($missingStockId, $missingDeducted) {
+                $missingPayment = !Schema::hasColumn('logistic_reports', 'metode_pembayaran');
+                if ($missingStockId || $missingDeducted || $missingPayment) {
+                    Schema::table('logistic_reports', function (Blueprint $table) use ($missingStockId, $missingDeducted, $missingPayment) {
                         if ($missingStockId) {
                             $table->unsignedBigInteger('warehouse_stock_id')->nullable()->after('nama_produk')->index();
                         }
                         if ($missingDeducted) {
                             $table->integer('stock_deducted_qty')->default(0)->after('warehouse_stock_id');
+                        }
+                        if ($missingPayment) {
+                            $table->string('metode_pembayaran', 20)->nullable()->after('jenis_barang')->index();
                         }
                     });
                 }
@@ -591,6 +600,18 @@ class LogisticReportController extends Controller
         } catch (\Throwable $e) {
             // Best-effort schema guard for shared hosting
         }
+    }
+
+    private function formatPaymentLabel(?string $val): string
+    {
+        $upper = strtoupper(trim((string) $val));
+        if ($upper === 'CASH') {
+            return 'Cash';
+        }
+        if ($upper === 'KREDIT') {
+            return 'Kredit';
+        }
+        return $upper !== '' ? $upper : '-';
     }
 
     public function index(Request $request)
@@ -707,7 +728,7 @@ class LogisticReportController extends Controller
             'companies' => $companies,
             'warehouseStocks' => $warehouseStocks,
             'availableYears' => $availableYears,
-            'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'outlet_id', 'nama_sales', 'search']),
+            'filters' => $request->only(['bulan', 'tahun', 'company_id', 'jenis_barang', 'metode_pembayaran', 'outlet_id', 'nama_sales', 'search']),
             'summary' => $summary,
             'chartData' => $chartData,
         ]);
@@ -774,6 +795,10 @@ class LogisticReportController extends Controller
         if ($request->has('warehouse_stock_id') && trim((string) $request->input('warehouse_stock_id')) === '') {
             $normalizedMerge['warehouse_stock_id'] = null;
         }
+        if ($request->has('metode_pembayaran')) {
+            $rawPayment = strtoupper(trim((string) $request->input('metode_pembayaran')));
+            $normalizedMerge['metode_pembayaran'] = $rawPayment !== '' ? $rawPayment : null;
+        }
         if (!empty($normalizedMerge)) {
             $request->merge($normalizedMerge);
         }
@@ -795,6 +820,7 @@ class LogisticReportController extends Controller
             'subtotal' => 'nullable|numeric',
             'ppn' => 'nullable|numeric',
             'jenis_barang' => 'nullable|string',
+            'metode_pembayaran' => 'nullable|in:CASH,KREDIT',
         ]);
 
         $qty = $this->parseFlexibleNumber($validated['qty'] ?? 0);
@@ -914,6 +940,7 @@ class LogisticReportController extends Controller
 
     public function exportPdf(Request $request)
     {
+        self::ensureStockLinkColumns();
         ini_set('memory_limit', '-1');
         ini_set('max_execution_time', 300);
 
@@ -952,6 +979,9 @@ class LogisticReportController extends Controller
         if ($request->filled('jenis_barang')) {
             $activeFilters['Jenis Barang'] = $request->input('jenis_barang');
         }
+        if ($request->filled('metode_pembayaran')) {
+            $activeFilters['Pembayaran'] = $this->formatPaymentLabel($request->input('metode_pembayaran'));
+        }
         if ($request->filled('outlet_id')) {
             $outlet = Outlet::find($request->input('outlet_id'));
             if ($outlet) {
@@ -962,7 +992,7 @@ class LogisticReportController extends Controller
             $activeFilters['Pencarian'] = trim((string) $request->input('search'));
         }
 
-        $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg'];
+        $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg', 'Pembayaran'];
 
         $requestedColumns = $request->query('columns', $allHeadings);
         if (!is_array($requestedColumns)) {
@@ -998,6 +1028,7 @@ class LogisticReportController extends Controller
                 'Total' => $fmtNum($item->total),
                 'Grand Total' => $fmtNum($item->grand_total),
                 'Jenis Brg' => $item->jenis_barang,
+                'Pembayaran' => $this->formatPaymentLabel($item->metode_pembayaran),
             ];
 
             $filteredRow = [];
@@ -1027,12 +1058,13 @@ class LogisticReportController extends Controller
 
     public function exportExcel(Request $request)
     {
+        self::ensureStockLinkColumns();
         $allowedCompanyIds = auth()->user()?->getAllowedCompanyIds();
         $query = $this->applyFilters(LogisticReport::query(), $request, $allowedCompanyIds, true);
         $items = $query->with(['company', 'outlet'])->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
         $items = $this->attachGrandTotals($items);
 
-        $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg'];
+        $allHeadings = ['No', 'Nama PT', 'Pelanggan', 'Jenis', 'Tanggal', 'Sales Name', 'No Faktur', 'ID PAKET', 'BRAND', 'Nama Produk', 'Qty', 'Satuan', 'HNA', 'Subtotal', 'PPN', 'Total', 'Grand Total', 'Jenis Brg', 'Pembayaran'];
 
         $requestedColumns = $request->query('columns', $allHeadings);
         if (!is_array($requestedColumns)) {
@@ -1061,6 +1093,7 @@ class LogisticReportController extends Controller
                 'Total' => $item->total,
                 'Grand Total' => $item->grand_total,
                 'Jenis Brg' => $item->jenis_barang,
+                'Pembayaran' => $this->formatPaymentLabel($item->metode_pembayaran),
             ];
 
             $filteredRow = [];
