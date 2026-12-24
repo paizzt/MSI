@@ -65,11 +65,11 @@ export default function BHP({ requests, today }) {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     <div>
                                         <InputLabel value="Tanggal Pengajuan" className="flex items-center gap-2"><Calendar className="w-4 h-4 text-gray-500"/> Tanggal Pengajuan</InputLabel>
-                                        <TextInput 
-                                            type="date"
-                                            className="mt-1 block w-full bg-gray-50 text-gray-600" 
+                                        <CustomDatePicker
+                                            className="mt-1"
                                             value={data.request_date}
-                                            readOnly
+                                            disabled
+                                            ariaLabel="Tanggal Pengajuan"
                                         />
                                     </div>
                                     <div>

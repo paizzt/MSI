@@ -5,6 +5,7 @@ import Modal from '@/Components/Modal';
 import { ClipboardList, CalendarDays, Filter, Download, X, Users, CheckCircle, Clock, AlertCircle } from 'lucide-react';
 import CustomSelect from '@/Components/CustomSelect';
 import CustomDateRangePicker from '@/Components/CustomDateRangePicker';
+import CustomMonthPicker from '@/Components/CustomMonthPicker';
 import TextInput from '@/Components/TextInput';
 import PrimaryButton from '@/Components/PrimaryButton';
 import ExportDropdown from '@/Components/ExportDropdown';
@@ -287,13 +288,12 @@ export default function RecapAll({ reports, allTargets, sales_users, filters, au
                         </div>
 
                         {/* Filter Bulan Opsional */}
-                        <div className="w-full sm:w-40">
-                            <TextInput
-                                type="month"
-                                className="w-full text-sm"
+                        <div className="w-full sm:w-48">
+                            <CustomMonthPicker
                                 value={filters.filter_month || ''}
-                                onChange={(e) => handleFilterChange('filter_month', e.target.value)}
-                                title="Pilih Bulan Tertentu"
+                                onChange={(val) => handleFilterChange('filter_month', val)}
+                                placeholder="Semua Bulan"
+                                ariaLabel="Pilih Bulan Tertentu"
                             />
                         </div>
 

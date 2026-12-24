@@ -9,6 +9,7 @@ import Modal from '@/Components/Modal';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import MultiSelect from '@/Components/MultiSelect';
 import Swal from 'sweetalert2';
 import {
@@ -1109,13 +1110,12 @@ export default function Index({
                                     <label className="block md:hidden text-[11px] font-bold uppercase text-slate-600 mb-1">
                                         Tanggal (Tahun)
                                     </label>
-                                    <input
-                                        type="date"
+                                    <CustomDatePicker
                                         value={row.tanggal}
-                                        onChange={(e) =>
-                                            updateAddRow(idx, 'tanggal', e.target.value)
+                                        onChange={(val) =>
+                                            updateAddRow(idx, 'tanggal', val)
                                         }
-                                        className="w-full min-h-[44px] md:min-h-[40px] px-3 text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                        ariaLabel="Tanggal"
                                     />
                                 </div>
                                 <div className="md:col-span-2">
@@ -1264,16 +1264,15 @@ export default function Index({
                                         </span>
                                     )}
                                 </div>
-                                <input
-                                    type="date"
+                                <CustomDatePicker
                                     value={editForm.tanggal}
-                                    onChange={(e) =>
+                                    onChange={(val) =>
                                         setEditForm((prev) => ({
                                             ...prev,
-                                            tanggal: e.target.value,
+                                            tanggal: val,
                                         }))
                                     }
-                                    className="w-full min-h-[44px] px-3 text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                    ariaLabel="Tanggal"
                                 />
                             </div>
                             <div>

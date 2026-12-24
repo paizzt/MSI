@@ -7,6 +7,7 @@ import InputLabel from '@/Components/InputLabel';
 import InputError from '@/Components/InputError';
 import CurrencyInput from '@/Components/CurrencyInput';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import Swal from 'sweetalert2';
 import { UploadCloud, X, FileText } from 'lucide-react';
 import { compressImageFile } from '@/Utils/imageUpload';
@@ -217,12 +218,12 @@ export default function Create({ auth, vendors, companies, user }) {
                                 </div>
                                 <div>
                                     <InputLabel value="Tanggal Transaksi" />
-                                    <TextInput type="date" value={data.transaction_date} onChange={e => setData('transaction_date', e.target.value)} className="w-full" required />
+                                    <CustomDatePicker value={data.transaction_date} onChange={(val) => setData('transaction_date', val)} className="mt-1" required ariaLabel="Tanggal Transaksi" />
                                     <InputError message={errors.transaction_date} />
                                 </div>
                                 <div>
                                     <InputLabel value="Batas Akhir Pembayaran" />
-                                    <TextInput type="date" value={data.payment_deadline} onChange={e => setData('payment_deadline', e.target.value)} className="w-full" required />
+                                    <CustomDatePicker value={data.payment_deadline} onChange={(val) => setData('payment_deadline', val)} className="mt-1" required ariaLabel="Batas Akhir Pembayaran" />
                                     <InputError message={errors.payment_deadline} />
                                 </div>
                                 <div className="md:col-span-2">

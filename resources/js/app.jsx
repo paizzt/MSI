@@ -1,7 +1,10 @@
 import '../css/app.css';
 import './bootstrap';
+import dayjs from 'dayjs';
+import 'dayjs/locale/id';
 import { initSwalTheme } from './lib/swalTheme';
 
+dayjs.locale('id');
 initSwalTheme();
 
 import { createInertiaApp } from '@inertiajs/react';

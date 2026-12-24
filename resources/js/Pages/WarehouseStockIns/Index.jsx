@@ -10,6 +10,7 @@ import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import SearchableSelect from '@/Components/SearchableSelect';
 import Swal from 'sweetalert2';
 import {
@@ -747,13 +748,13 @@ export default function Index({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <InputLabel htmlFor="incoming_date" value="Tanggal Masuk *" />
-                                <input
+                                <CustomDatePicker
                                     id="incoming_date"
-                                    type="date"
                                     value={data.incoming_date}
-                                    onChange={(e) => setData('incoming_date', e.target.value)}
+                                    onChange={(val) => setData('incoming_date', val)}
                                     required
-                                    className="mt-1 block w-full min-h-[44px] px-3 border border-slate-300 rounded-xl text-sm text-slate-900 bg-white focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                    className="mt-1"
+                                    ariaLabel="Tanggal Masuk"
                                 />
                                 <InputError message={errors.incoming_date} className="mt-1" />
                             </div>

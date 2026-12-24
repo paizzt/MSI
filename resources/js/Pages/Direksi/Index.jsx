@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomMonthPicker from '@/Components/CustomMonthPicker';
 import TextInput from '@/Components/TextInput';
 import Pagination from '@/Components/Pagination';
 import ExportDropdown from '@/Components/ExportDropdown';
@@ -289,17 +290,17 @@ export default function Index({
                                                 options={companyOptions}
                                             />
                                         </div>
-                                        <input
-                                            type="month"
-                                            value={month}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
-                                                setMonth(val);
-                                                navigateWithFilters({ month: val });
-                                            }}
-                                            aria-label="Filter bulan"
-                                            className="min-h-[44px] lg:min-h-[40px] px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:border-blue-600 focus:ring-blue-600"
-                                        />
+                                        <div className="lg:w-48">
+                                            <CustomMonthPicker
+                                                value={month}
+                                                onChange={(val) => {
+                                                    setMonth(val);
+                                                    navigateWithFilters({ month: val });
+                                                }}
+                                                placeholder="Semua Bulan"
+                                                ariaLabel="Filter bulan"
+                                            />
+                                        </div>
                                         {hasActiveFilters && (
                                             <button
                                                 type="button"
@@ -685,13 +686,14 @@ export default function Index({
                                         options={companyOptions}
                                     />
                                 </div>
-                                <input
-                                    type="month"
-                                    value={month}
-                                    onChange={(e) => setMonth(e.target.value)}
-                                    aria-label="Filter bulan anggaran"
-                                    className="min-h-[44px] lg:min-h-[40px] px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:ring-blue-600"
-                                />
+                                <div className="lg:w-48">
+                                    <CustomMonthPicker
+                                        value={month}
+                                        onChange={(val) => setMonth(val)}
+                                        placeholder="Semua Bulan"
+                                        ariaLabel="Filter bulan anggaran"
+                                    />
+                                </div>
                                 <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
                                     <button
                                         type="submit"

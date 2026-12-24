@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import Modal from '@/Components/Modal';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import TextInput from '@/Components/TextInput';
 import Swal from 'sweetalert2';
 import {
@@ -1461,11 +1462,10 @@ function DraftRowFields({ section, row, hutangComparisons, onChange }) {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Tanggal Pengajuan
                     </label>
-                    <input
-                        type="date"
+                    <CustomDatePicker
                         value={row.tanggal_pengajuan || ''}
-                        onChange={(e) => onChange('tanggal_pengajuan', e.target.value)}
-                        className={inputCls}
+                        onChange={(val) => onChange('tanggal_pengajuan', val)}
+                        ariaLabel="Tanggal Pengajuan"
                     />
                 </div>
                 <div>
@@ -1687,11 +1687,10 @@ function DraftRowFields({ section, row, hutangComparisons, onChange }) {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Tanggal Bayar
                 </label>
-                <input
-                    type="date"
+                <CustomDatePicker
                     value={row.tanggal_bayar || ''}
-                    onChange={(e) => onChange('tanggal_bayar', e.target.value)}
-                    className={inputCls}
+                    onChange={(val) => onChange('tanggal_bayar', val)}
+                    ariaLabel="Tanggal Bayar"
                 />
             </div>
             <div>

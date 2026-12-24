@@ -10,6 +10,7 @@ import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import SearchableSelect from '@/Components/SearchableSelect';
 import Swal from 'sweetalert2';
 import {
@@ -935,15 +936,15 @@ export default function CashFlowIndex({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <InputLabel htmlFor="cf_transaction_date" value="Tanggal *" />
-                                <input
+                                <CustomDatePicker
                                     id="cf_transaction_date"
-                                    type="date"
                                     value={formData.transaction_date}
-                                    onChange={(e) =>
-                                        setFormData((prev) => ({ ...prev, transaction_date: e.target.value }))
+                                    onChange={(val) =>
+                                        setFormData((prev) => ({ ...prev, transaction_date: val }))
                                     }
                                     required
-                                    className="mt-1 block w-full min-h-[44px] px-3 border border-slate-300 rounded-xl text-sm text-slate-900 bg-white focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                    className="mt-1"
+                                    ariaLabel="Tanggal Transaksi"
                                 />
                                 <InputError message={formErrors.transaction_date} className="mt-1" />
                             </div>

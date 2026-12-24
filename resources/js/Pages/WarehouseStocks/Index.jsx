@@ -23,6 +23,7 @@ import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import Modal from '@/Components/Modal';
 import TextInput from '@/Components/TextInput';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import InputLabel from '@/Components/InputLabel';
 import InputError from '@/Components/InputError';
 import useEscapeKey from '@/Hooks/useEscapeKey';
@@ -811,24 +812,24 @@ export default function Index({ items = [], isShared = false, providers = [] }) 
 
                                         <div>
                                             <InputLabel htmlFor="incoming_date_edit" value="Tanggal Masuk Terakhir" />
-                                            <TextInput
+                                            <CustomDatePicker
                                                 id="incoming_date_edit"
-                                                type="date"
                                                 value={data.incoming_date}
-                                                className="mt-1 block w-full min-h-[44px] tabular-nums"
-                                                onChange={(e) => setData('incoming_date', e.target.value)}
+                                                className="mt-1"
+                                                onChange={(val) => setData('incoming_date', val)}
+                                                ariaLabel="Tanggal Masuk Terakhir"
                                             />
                                             <InputError message={errors.incoming_date} className="mt-1" />
                                         </div>
 
                                         <div>
                                             <InputLabel htmlFor="po_date_edit" value="Tanggal PO" />
-                                            <TextInput
+                                            <CustomDatePicker
                                                 id="po_date_edit"
-                                                type="date"
                                                 value={data.po_date}
-                                                className="mt-1 block w-full min-h-[44px] tabular-nums"
-                                                onChange={(e) => setData('po_date', e.target.value)}
+                                                className="mt-1"
+                                                onChange={(val) => setData('po_date', val)}
+                                                ariaLabel="Tanggal PO"
                                             />
                                             <InputError message={errors.po_date} className="mt-1" />
                                         </div>
@@ -986,23 +987,23 @@ export default function Index({ items = [], isShared = false, providers = [] }) 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                             <div>
                                                 <InputLabel htmlFor="incoming_date" value="Tanggal Barang Masuk" />
-                                                <TextInput
+                                                <CustomDatePicker
                                                     id="incoming_date"
-                                                    type="date"
                                                     value={data.incoming_date}
-                                                    className="mt-1 block w-full min-h-[44px] tabular-nums"
-                                                    onChange={(e) => setData('incoming_date', e.target.value)}
+                                                    className="mt-1"
+                                                    onChange={(val) => setData('incoming_date', val)}
+                                                    ariaLabel="Tanggal Barang Masuk"
                                                 />
                                                 <InputError message={errors.incoming_date} className="mt-1" />
                                             </div>
                                             <div>
                                                 <InputLabel htmlFor="po_date" value="Tanggal PO" />
-                                                <TextInput
+                                                <CustomDatePicker
                                                     id="po_date"
-                                                    type="date"
                                                     value={data.po_date}
-                                                    className="mt-1 block w-full min-h-[44px] tabular-nums"
-                                                    onChange={(e) => setData('po_date', e.target.value)}
+                                                    className="mt-1"
+                                                    onChange={(val) => setData('po_date', val)}
+                                                    ariaLabel="Tanggal PO"
                                                 />
                                                 <InputError message={errors.po_date} className="mt-1" />
                                             </div>

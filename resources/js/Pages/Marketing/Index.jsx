@@ -30,6 +30,7 @@ import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import CustomDatePicker from '@/Components/CustomDatePicker';
+import CustomMonthPicker from '@/Components/CustomMonthPicker';
 import SignaturePad from '@/Components/SignaturePad';
 import Modal from '@/Components/Modal';
 import OutletSuggestInput, {
@@ -999,11 +1000,9 @@ export default function Index({
                                                 {isCopyingLastTarget ? 'Menyalin...' : 'Salin Outlet Bulan Lalu'}
                                             </button>
                                         </div>
-                                        <input
-                                            type="month"
+                                        <CustomMonthPicker
                                             value={targetData.start_date ? targetData.start_date.substring(0, 7) : ''}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
+                                            onChange={(val) => {
                                                 if (!val) {
                                                     setTargetData((prev) => ({ ...prev, start_date: '', end_date: '' }));
                                                     return;
@@ -1019,7 +1018,9 @@ export default function Index({
                                                     end_date: endDate,
                                                 }));
                                             }}
-                                            className="w-full max-w-full min-w-0 min-h-[44px] box-border text-sm border-slate-300 focus:border-blue-600 focus:ring-blue-600 rounded-xl shadow-sm px-3.5 py-2.5"
+                                            placeholder="Pilih Bulan Target"
+                                            clearLabel="Hapus"
+                                            ariaLabel="Periode Target Bulanan"
                                         />
                                         <InputError message={targetErrors.start_date} className="mt-1.5" />
                                         <InputError message={targetErrors.end_date} className="mt-1" />

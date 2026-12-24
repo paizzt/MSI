@@ -3,6 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import Modal from '@/Components/Modal';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import TextInput from '@/Components/TextInput';
 import Swal from 'sweetalert2';
 import {
@@ -1200,13 +1201,12 @@ export default function Pembanding({
                                             <label className="block md:hidden text-[11px] font-bold uppercase text-slate-600 mb-1">
                                                 Tanggal
                                             </label>
-                                            <input
-                                                type="date"
+                                            <CustomDatePicker
                                                 value={row.tanggal}
-                                                onChange={(e) =>
-                                                    updateAddRow(idx, 'tanggal', e.target.value)
+                                                onChange={(val) =>
+                                                    updateAddRow(idx, 'tanggal', val)
                                                 }
-                                                className="w-full min-h-[44px] md:min-h-[40px] px-3 text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                                ariaLabel="Tanggal"
                                             />
                                         </div>
                                         <div className="md:col-span-2">
@@ -1428,16 +1428,15 @@ export default function Pembanding({
                                         <label className="block text-xs font-bold text-slate-700 mb-1">
                                             Tanggal
                                         </label>
-                                        <input
-                                            type="date"
+                                        <CustomDatePicker
                                             value={editForm.tanggal}
-                                            onChange={(e) =>
+                                            onChange={(val) =>
                                                 setEditForm((prev) => ({
                                                     ...prev,
-                                                    tanggal: e.target.value,
+                                                    tanggal: val,
                                                 }))
                                             }
-                                            className="w-full min-h-[44px] px-3 text-sm text-slate-900 bg-white border border-slate-300 rounded-xl focus:border-blue-600 focus:ring-blue-600 tabular-nums"
+                                            ariaLabel="Tanggal"
                                         />
                                     </div>
                                     <div>

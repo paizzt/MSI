@@ -11,6 +11,7 @@ import TextInput from '@/Components/TextInput';
 import InputError from '@/Components/InputError';
 import SearchableSelect from '@/Components/SearchableSelect';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import ClientPagination from '@/Components/ClientPagination';
 import MultiSelect from '@/Components/MultiSelect';
 import Swal from 'sweetalert2';
@@ -727,11 +728,11 @@ export default function Index({ auth, items = [], outlets, companies, filters, d
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <InputLabel value="Tanggal Penagihan" />
-                                        <TextInput
-                                            type="date"
-                                            className="mt-1 block w-full min-h-[44px]"
+                                        <CustomDatePicker
+                                            className="mt-1"
                                             value={dailyForm.data.billing_date}
-                                            onChange={e => dailyForm.setData('billing_date', e.target.value)}
+                                            onChange={(val) => dailyForm.setData('billing_date', val)}
+                                            ariaLabel="Tanggal Penagihan"
                                         />
                                         <InputError message={dailyForm.errors.billing_date} className="mt-2" />
                                     </div>

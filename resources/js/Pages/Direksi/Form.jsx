@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import CustomSelect from '@/Components/CustomSelect';
+import CustomDatePicker from '@/Components/CustomDatePicker';
 import InputLabel from '@/Components/InputLabel';
 import InputError from '@/Components/InputError';
 import {
@@ -771,13 +772,12 @@ export default function Form({
                         </div>
                         <div>
                             <InputLabel htmlFor="direksi-budget-date" value="Tanggal Anggaran *" className="text-slate-800 mb-1" />
-                            <input
+                            <CustomDatePicker
                                 id="direksi-budget-date"
-                                type="date"
                                 required
                                 value={data.budget_date}
-                                onChange={(e) => setData('budget_date', e.target.value)}
-                                className={inputCls}
+                                onChange={(val) => setData('budget_date', val)}
+                                ariaLabel="Tanggal Anggaran"
                             />
                             <InputError message={errors.budget_date} className="mt-1" />
                         </div>
@@ -1124,14 +1124,13 @@ export default function Form({
                                                 {idx + 1}
                                             </td>
                                             <td className="py-2 px-1.5">
-                                                <input
-                                                    type="date"
-                                                    aria-label={`Tanggal pengajuan baris ${idx + 1}`}
+                                                <CustomDatePicker
+                                                    compact
+                                                    ariaLabel={`Tanggal pengajuan baris ${idx + 1}`}
                                                     value={row.tanggal_pengajuan}
-                                                    onChange={(e) =>
-                                                        updateArrayRow('trading_cash_items', idx, 'tanggal_pengajuan', e.target.value)
+                                                    onChange={(val) =>
+                                                        updateArrayRow('trading_cash_items', idx, 'tanggal_pengajuan', val)
                                                     }
-                                                    className={cellInputCls}
                                                 />
                                             </td>
                                             <td className="py-2 px-1.5">
@@ -1250,13 +1249,12 @@ export default function Form({
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                         <div>
                                             <InputLabel value="Tanggal Pengajuan" className="text-xs text-slate-700 mb-1" />
-                                            <input
-                                                type="date"
+                                            <CustomDatePicker
                                                 value={row.tanggal_pengajuan}
-                                                onChange={(e) =>
-                                                    updateArrayRow('trading_cash_items', idx, 'tanggal_pengajuan', e.target.value)
+                                                onChange={(val) =>
+                                                    updateArrayRow('trading_cash_items', idx, 'tanggal_pengajuan', val)
                                                 }
-                                                className={inputCls}
+                                                ariaLabel="Tanggal Pengajuan"
                                             />
                                         </div>
                                         <div>
@@ -2035,14 +2033,13 @@ export default function Form({
                                                 />
                                             </td>
                                             <td className="py-2 px-1.5 align-top">
-                                                <input
-                                                    type="date"
+                                                <CustomDatePicker
+                                                    compact
                                                     value={row.tanggal_bayar}
-                                                    onChange={(e) =>
-                                                        updateArrayRow('cn_items', idx, 'tanggal_bayar', e.target.value)
+                                                    onChange={(val) =>
+                                                        updateArrayRow('cn_items', idx, 'tanggal_bayar', val)
                                                     }
-                                                    aria-label={`Tanggal bayar CN baris ${idx + 1}`}
-                                                    className={cellInputCls}
+                                                    ariaLabel={`Tanggal bayar CN baris ${idx + 1}`}
                                                 />
                                             </td>
                                             <td className="py-2 px-1.5 align-top">
@@ -2166,13 +2163,12 @@ export default function Form({
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
                                                 Tanggal Bayar
                                             </label>
-                                            <input
-                                                type="date"
+                                            <CustomDatePicker
                                                 value={row.tanggal_bayar}
-                                                onChange={(e) =>
-                                                    updateArrayRow('cn_items', idx, 'tanggal_bayar', e.target.value)
+                                                onChange={(val) =>
+                                                    updateArrayRow('cn_items', idx, 'tanggal_bayar', val)
                                                 }
-                                                className={inputCls}
+                                                ariaLabel="Tanggal Bayar"
                                             />
                                         </div>
                                         <div>
