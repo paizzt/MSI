@@ -19,6 +19,7 @@ export default function CustomMonthPicker({
     ariaLabel,
     disabled = false,
     clearable = true,
+    compact = false,
     className = '',
     inputClassName = '',
 }) {
@@ -111,12 +112,16 @@ export default function CustomMonthPicker({
         <div className={`w-full relative min-w-0 ${className}`}>
             <div
                 ref={triggerRef}
-                className={`relative flex items-center w-full min-h-[44px] rounded-xl border transition-colors ${
+                className={`relative flex items-center w-full ${
+                    compact ? 'min-h-[34px] rounded-lg' : 'min-h-[44px] rounded-xl'
+                } border transition-colors ${
                     disabled
                         ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
                         : isOpen
                             ? 'bg-white border-blue-600 ring-2 ring-blue-100 shadow-sm'
-                            : 'bg-white border-slate-300 hover:border-slate-400 shadow-sm'
+                            : compact
+                                ? 'bg-slate-50 border-slate-200 hover:border-slate-300'
+                                : 'bg-white border-slate-300 hover:border-slate-400 shadow-sm'
                 } ${inputClassName}`}
             >
                 <button
@@ -129,15 +134,21 @@ export default function CustomMonthPicker({
                     onClick={() => {
                         if (!disabled) setIsOpen((prev) => !prev);
                     }}
-                    className={`w-full min-w-0 flex items-center justify-between gap-2 pl-3.5 ${
-                        showClearBtn ? 'pr-16' : 'pr-9'
-                    } py-2.5 text-sm text-left focus:outline-none ${
+                    className={`w-full min-w-0 flex items-center justify-between gap-1.5 ${
+                        compact
+                            ? `pl-2.5 ${showClearBtn ? 'pr-12' : 'pr-7'} py-1.5 text-xs`
+                            : `pl-3.5 ${showClearBtn ? 'pr-16' : 'pr-9'} py-2.5 text-sm`
+                    } text-left focus:outline-none ${
                         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
                     }`}
                 >
                     <span
                         className={`block truncate ${
-                            displayText ? 'text-slate-900 font-medium' : 'text-slate-500 font-normal'
+                            displayText
+                                ? compact
+                                    ? 'text-slate-800 font-semibold'
+                                    : 'text-slate-900 font-medium'
+                                : 'text-slate-500 font-normal'
                         }`}
                     >
                         {displayText || placeholder}
@@ -158,11 +169,13 @@ export default function CustomMonthPicker({
                 )}
 
                 <span
-                    className={`pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 ${
+                    className={`pointer-events-none absolute inset-y-0 right-0 flex items-center ${
+                        compact ? 'pr-2' : 'pr-3'
+                    } ${
                         isOpen ? 'text-blue-600' : 'text-slate-500'
                     }`}
                 >
-                    <Calendar className="w-4 h-4" aria-hidden="true" />
+                    <Calendar className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} aria-hidden="true" />
                 </span>
             </div>
 

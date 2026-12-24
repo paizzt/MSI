@@ -23,10 +23,13 @@ import {
     BarChart3,
     Calendar,
     CalendarCheck,
+    ChevronLeft,
     Download,
+    Home,
     LayoutDashboard,
     MapPin,
     MessageSquareText,
+    Plane,
     Plus,
     RotateCcw,
     Search,
@@ -100,10 +103,24 @@ export default function Rekapan({
     const { flash } = usePage().props;
 
     const [activeTab, setActiveTab] = useState('dasbor');
+    const [rencanaSubTab, setRencanaSubTab] = useState('rencana');
     const [dashboardMode, setDashboardMode] = useState(
         canViewAll && !filters.user_id ? 'tim' : 'individu'
     );
     const [showMobileFilters, setShowMobileFilters] = useState(false);
+
+    const goToTab = (tab, sub = 'rencana') => {
+        setActiveTab(tab);
+        if (tab === 'rencana') {
+            setRencanaSubTab(sub);
+        }
+    };
+
+    const handleMonthFilterChange = (val) => {
+        setFilterMonth(val);
+        setDateRange({ startDate: '', endDate: '' });
+        applyFilters({ filter_month: val, start_date: '', end_date: '' });
+    };
 
     const [searchText, setSearchText] = useState(filters.search || '');
     const [selectedSales, setSelectedSales] = useState(filters.user_id || '');
@@ -394,6 +411,46 @@ export default function Rekapan({
     ];
 
     const isTeamView = canViewAll && dashboardMode === 'tim';
+    const isActivityTab = activeTab === 'po' || activeTab === 'penagihan' || activeTab === 'followup';
+    const showFilterBarOnMobile = isTeamView || isActivityTab || activeTab === 'evaluasi';
+
+    const mobileNavItems = [
+        {
+            key: 'dasbor',
+            label: 'Dasbor',
+            icon: Home,
+            active: activeTab === 'dasbor',
+            onClick: () => goToTab('dasbor'),
+        },
+        {
+            key: 'rencana',
+            label: 'Rencana Kunjungan',
+            icon: Calendar,
+            active: activeTab === 'rencana' && rencanaSubTab !== 'luar_kota',
+            onClick: () => goToTab('rencana', 'rencana'),
+        },
+        {
+            key: 'aktivitas',
+            label: 'Kunjungan & Aktivitas',
+            icon: MapPin,
+            active: isActivityTab,
+            onClick: () => goToTab('po'),
+        },
+        {
+            key: 'luar_kota',
+            label: 'Perjalanan Luar Kota',
+            icon: Plane,
+            active: activeTab === 'rencana' && rencanaSubTab === 'luar_kota',
+            onClick: () => goToTab('rencana', 'luar_kota'),
+        },
+        {
+            key: 'laporan',
+            label: 'Laporan',
+            icon: BarChart3,
+            active: activeTab === 'evaluasi',
+            onClick: () => goToTab('evaluasi'),
+        },
+    ];
 
     return (
         <AuthenticatedLayout
@@ -402,97 +459,293 @@ export default function Rekapan({
         >
             <Head title="Rekapan Marketing" />
 
-            <div className="pb-8 pt-0 space-y-4 sm:space-y-5 min-w-0 max-w-full">
-                {/* Banner Profil Sales / Manajemen (1 banner gelap MSI per DESIGN.md) */}
-                <div className="rounded-2xl bg-[#0D281D] text-white p-4 sm:p-5 shadow-sm border border-[#143D2C]">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="flex items-center gap-3.5 min-w-0">
-                            <div className="w-12 h-12 rounded-2xl bg-white text-[#0D281D] flex items-center justify-center font-black text-base shrink-0">
-                                {isTeamView ? (
-                                    <Users className="w-6 h-6" aria-hidden="true" />
-                                ) : (
-                                    getInitials(individu?.name || auth.user?.name)
-                                )}
+            <div className="pb-8 pt-0 space-y-3.5 md:space-y-5 min-w-0 max-w-full">
+                {/* ================================================================= */}
+                {/* HEADER & NAVIGASI MOBILE (< md): RINGKAS & MUDAH                  */}
+                {/* ================================================================= */}
+                <div className="md:hidden space-y-3">
+                    {activeTab === 'rencana' ? (
+                        <div className="rounded-2xl bg-[#0D281D] text-white px-3.5 py-3 shadow-sm border border-[#143D2C] flex items-center gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => goToTab('dasbor')}
+                                aria-label="Kembali ke Dasbor"
+                                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                                <ChevronLeft className="w-5 h-5" />
+                            </button>
+                            <div className="min-w-0 flex-1">
+                                <h3 className="text-base font-bold text-white truncate">
+                                    Rencana & Perjalanan Kerja
+                                </h3>
+                                <p className="text-[11px] text-[#D4ECDC] truncate">
+                                    {individu?.name || auth.user?.name}
+                                </p>
                             </div>
-                            <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-base sm:text-xl font-bold text-white truncate">
-                                        {isTeamView
-                                            ? 'Dashboard Manajemen & Performa Tim'
-                                            : individu?.name || auth.user?.name}
-                                    </h3>
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/15 text-[#D4ECDC] text-xs font-semibold">
-                                        {dashboard?.period_label || 'Bulan Ini'}
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#D4ECDC] mt-1">
-                                    <span>
-                                        {isTeamView
-                                            ? `${salesUsers.length} Sales Aktif · Ringkasan Kinerja & Evaluasi`
-                                            : individu?.position || 'Sales & Marketing'}
-                                    </span>
-                                    {!isTeamView && (
-                                        <span className="inline-flex items-center gap-1 font-semibold text-white">
-                                            <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                            <span className="truncate max-w-[260px] sm:max-w-[360px]">
-                                                {individu?.area_summary || 'Wilayah belum diatur'}
-                                            </span>
+                        </div>
+                    ) : (
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+                            {/* Profil Sales + Kotak Wilayah Kerja */}
+                            <div className="bg-[#0D281D] text-white p-3.5 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2.5">
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                        <div className="w-11 h-11 rounded-full bg-white text-[#0D281D] flex items-center justify-center font-black text-sm shrink-0">
+                                            {isTeamView ? (
+                                                <Users className="w-5 h-5" aria-hidden="true" />
+                                            ) : (
+                                                getInitials(individu?.name || auth.user?.name)
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="text-sm font-bold text-white leading-tight truncate">
+                                                {isTeamView
+                                                    ? 'Performa Tim'
+                                                    : individu?.name || auth.user?.name}
+                                            </h3>
+                                            <p className="text-[11px] text-[#D4ECDC] truncate mt-0.5">
+                                                {isTeamView
+                                                    ? `${salesUsers.length} Sales Aktif`
+                                                    : individu?.position || 'Sales & Marketing'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {!isTeamView ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => goToTab('rencana', 'riwayat')}
+                                            className="text-left bg-white text-slate-900 rounded-xl px-2.5 py-1.5 max-w-[148px] shrink-0 shadow-sm cursor-pointer"
+                                        >
+                                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                                                Wilayah Kerja
+                                            </div>
+                                            <div className="flex items-center gap-1 mt-0.5">
+                                                <MapPin className="w-3 h-3 text-blue-600 shrink-0" aria-hidden="true" />
+                                                <span className="text-[11px] font-bold text-slate-900 truncate">
+                                                    {individu?.area_summary || 'Belum diatur'}
+                                                </span>
+                                            </div>
+                                        </button>
+                                    ) : (
+                                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white/15 text-[#D4ECDC] text-[11px] font-semibold shrink-0">
+                                            {dashboard?.period_label || 'Bulan Ini'}
                                         </span>
                                     )}
                                 </div>
+
+                                {canViewAll && (
+                                    <div className="inline-flex rounded-xl bg-[#143D2C] p-0.5 border border-white/10 w-full">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDashboardMode('tim');
+                                                if (selectedSales) {
+                                                    setSelectedSales('');
+                                                    applyFilters({ user_id: '' });
+                                                }
+                                            }}
+                                            className={`flex-1 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                                dashboardMode === 'tim'
+                                                    ? 'bg-white text-[#0D281D]'
+                                                    : 'text-[#D4ECDC]'
+                                            }`}
+                                        >
+                                            Dashboard Tim
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDashboardMode('individu')}
+                                            className={`flex-1 min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                                dashboardMode === 'individu'
+                                                    ? 'bg-white text-[#0D281D]'
+                                                    : 'text-[#D4ECDC]'
+                                            }`}
+                                        >
+                                            Dashboard Individu
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Strip Navigasi 5 Ikon Mobile */}
+                            <div className="grid grid-cols-5 gap-1 p-1.5 bg-white">
+                                {mobileNavItems.map((nav) => {
+                                    const Icon = nav.icon;
+                                    return (
+                                        <button
+                                            key={nav.key}
+                                            type="button"
+                                            onClick={nav.onClick}
+                                            className={`flex flex-col items-center justify-center gap-1 py-2 px-1 min-h-[54px] rounded-xl text-center transition-colors cursor-pointer ${
+                                                nav.active
+                                                    ? 'bg-blue-600 text-white shadow-sm'
+                                                    : 'bg-white text-slate-600 hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                            <span className="text-[10px] font-bold leading-tight line-clamp-2">
+                                                {nav.label}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
+                    )}
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {canViewAll && (
-                                <div className="inline-flex rounded-xl bg-[#143D2C] p-1 border border-white/10 w-full sm:w-auto">
+                    {/* Sub-Navigasi Kunjungan & Aktivitas pada Mobile */}
+                    {isActivityTab && (
+                        <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm">
+                                {[
+                                    { key: 'po', label: 'Monitoring PO', count: potensiItems.length },
+                                    { key: 'penagihan', label: 'Janji Bayar', count: penagihanItems.length },
+                                    { key: 'followup', label: 'Follow Up', count: rutinItems.length },
+                                ].map((sub) => (
                                     <button
+                                        key={sub.key}
                                         type="button"
-                                        onClick={() => {
-                                            setDashboardMode('tim');
-                                            if (selectedSales) {
-                                                setSelectedSales('');
-                                                applyFilters({ user_id: '' });
-                                            }
-                                        }}
-                                        className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                                            dashboardMode === 'tim'
-                                                ? 'bg-white text-[#0D281D]'
-                                                : 'text-[#D4ECDC] hover:text-white'
+                                        onClick={() => setActiveTab(sub.key)}
+                                        className={`min-h-[40px] px-2 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                                            activeTab === sub.key
+                                                ? 'bg-blue-600 text-white'
+                                                : 'text-slate-700 hover:bg-slate-50'
                                         }`}
                                     >
-                                        Dashboard Tim
+                                        {sub.label} ({sub.count})
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDashboardMode('individu')}
-                                        className={`flex-1 sm:flex-none min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                                            dashboardMode === 'individu'
-                                                ? 'bg-white text-[#0D281D]'
-                                                : 'text-[#D4ECDC] hover:text-white'
-                                        }`}
-                                    >
-                                        Dashboard Individu
-                                    </button>
-                                </div>
-                            )}
-
+                                ))}
+                            </div>
                             <Link
                                 href={route('marketing.index')}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                                className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm"
                             >
-                                <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                <Plus className="w-4 h-4" aria-hidden="true" />
+                                Input Hasil Kunjungan Baru
+                            </Link>
+                        </div>
+                    )}
+
+                    {/* Aksi Cepat pada Tab Laporan (Mobile) */}
+                    {activeTab === 'evaluasi' && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <Link
+                                href={route('marketing.index')}
+                                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm"
+                            >
+                                <Plus className="w-4 h-4" aria-hidden="true" />
                                 Input Kunjungan
                             </Link>
+                            <ExportDropdown
+                                pdfRoute={pdfRoute}
+                                excelRoute={excelRoute}
+                                trigger={
+                                    <button
+                                        type="button"
+                                        className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-xs font-bold cursor-pointer"
+                                    >
+                                        <Download className="w-4 h-4" aria-hidden="true" />
+                                        Unduh Laporan
+                                    </button>
+                                }
+                            />
+                        </div>
+                    )}
+                </div>
 
-                            <div className="flex-1 sm:flex-none">
+                {/* ================================================================= */}
+                {/* HEADER & TAB LAPTOP / DESKTOP (>= md): TAMPILAN LENGKAP           */}
+                {/* ================================================================= */}
+                <div className="hidden md:block space-y-5">
+                    {/* Banner Profil Sales / Manajemen */}
+                    <div className="rounded-2xl bg-[#0D281D] text-white p-4 sm:p-5 shadow-sm border border-[#143D2C]">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div className="w-12 h-12 rounded-2xl bg-white text-[#0D281D] flex items-center justify-center font-black text-base shrink-0">
+                                    {isTeamView ? (
+                                        <Users className="w-6 h-6" aria-hidden="true" />
+                                    ) : (
+                                        getInitials(individu?.name || auth.user?.name)
+                                    )}
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="text-base sm:text-xl font-bold text-white truncate">
+                                            {isTeamView
+                                                ? 'Dashboard Manajemen & Performa Tim'
+                                                : individu?.name || auth.user?.name}
+                                        </h3>
+                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/15 text-[#D4ECDC] text-xs font-semibold">
+                                            {dashboard?.period_label || 'Bulan Ini'}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#D4ECDC] mt-1">
+                                        <span>
+                                            {isTeamView
+                                                ? `${salesUsers.length} Sales Aktif · Ringkasan Kinerja & Evaluasi`
+                                                : individu?.position || 'Sales & Marketing'}
+                                        </span>
+                                        {!isTeamView && (
+                                            <span className="inline-flex items-center gap-1 font-semibold text-white">
+                                                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                                <span className="truncate max-w-[260px] sm:max-w-[360px]">
+                                                    {individu?.area_summary || 'Wilayah belum diatur'}
+                                                </span>
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {canViewAll && (
+                                    <div className="inline-flex rounded-xl bg-[#143D2C] p-1 border border-white/10">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDashboardMode('tim');
+                                                if (selectedSales) {
+                                                    setSelectedSales('');
+                                                    applyFilters({ user_id: '' });
+                                                }
+                                            }}
+                                            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                                dashboardMode === 'tim'
+                                                    ? 'bg-white text-[#0D281D]'
+                                                    : 'text-[#D4ECDC] hover:text-white'
+                                            }`}
+                                        >
+                                            Dashboard Tim
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDashboardMode('individu')}
+                                            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                                                dashboardMode === 'individu'
+                                                    ? 'bg-white text-[#0D281D]'
+                                                    : 'text-[#D4ECDC] hover:text-white'
+                                            }`}
+                                        >
+                                            Dashboard Individu
+                                        </button>
+                                    </div>
+                                )}
+
+                                <Link
+                                    href={route('marketing.index')}
+                                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                                >
+                                    <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                    Input Kunjungan
+                                </Link>
+
                                 <ExportDropdown
                                     pdfRoute={pdfRoute}
                                     excelRoute={excelRoute}
                                     trigger={
                                         <button
                                             type="button"
-                                            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-900 text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                                         >
                                             <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                                             Unduh
@@ -502,44 +755,44 @@ export default function Rekapan({
                             </div>
                         </div>
                     </div>
-                </div>
 
-                {/* Tab Navigasi 6 Bagian (Scrollable halus di HP tanpa teks terpotong) */}
-                <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
-                    <div className="flex items-center overflow-x-auto hide-scrollbar sm:flex-wrap gap-1.5">
-                        {tabs.map((tab) => {
-                            const Icon = tab.icon;
-                            const active = activeTab === tab.key;
-                            return (
-                                <button
-                                    key={tab.key}
-                                    type="button"
-                                    onClick={() => setActiveTab(tab.key)}
-                                    className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
-                                        active
-                                            ? 'bg-blue-600 text-white shadow-sm'
-                                            : 'bg-white text-slate-700 hover:bg-slate-100'
-                                    }`}
-                                >
-                                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                                    <span>{tab.label}</span>
-                                    {typeof tab.count === 'number' && (
-                                        <span
-                                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
-                                                active ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
-                                            }`}
-                                        >
-                                            {tab.count}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })}
+                    {/* Tab Navigasi 6 Bagian Desktop */}
+                    <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                            {tabs.map((tab) => {
+                                const Icon = tab.icon;
+                                const active = activeTab === tab.key;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => goToTab(tab.key)}
+                                        className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                                            active
+                                                ? 'bg-blue-600 text-white shadow-sm'
+                                                : 'bg-white text-slate-700 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        <span>{tab.label}</span>
+                                        {typeof tab.count === 'number' && (
+                                            <span
+                                                className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
+                                                    active ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                            >
+                                                {tab.count}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
 
-                {/* Bar Periode Cepat & Filter */}
-                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-3">
+                {/* Bar Periode Cepat & Filter (Selalu tampil di Desktop; di Mobile disembunyikan pada Dasbor Individu & Rencana agar ringkas) */}
+                <div className={`${showFilterBarOnMobile ? 'block' : 'hidden md:block'} bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-3`}>
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
                         {/* Toggle Periode Harian / Mingguan / Bulanan */}
                         <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 w-full md:w-auto">
@@ -686,10 +939,12 @@ export default function Rekapan({
                             trend7Days={trend7Days}
                             todayPlans={todayPlans}
                             agenda={agenda}
+                            selectedMonth={filterMonth || dashboard?.selected_month || ''}
+                            onChangeMonth={handleMonthFilterChange}
                             onTogglePlan={handleTogglePlan}
                             onOpenAddPlan={openAddPlanModal}
                             onOpenMonitor={openMonitorModal}
-                            onGoToTab={setActiveTab}
+                            onGoToTab={goToTab}
                             statusChipClass={statusChipClass}
                         />
                     ))}
@@ -706,6 +961,7 @@ export default function Rekapan({
                         ucRequests={ucRequests}
                         areaBreakdown={individu?.area_breakdown || []}
                         individu={individu}
+                        initialSubTab={rencanaSubTab}
                     />
                 )}
 

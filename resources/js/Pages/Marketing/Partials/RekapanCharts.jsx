@@ -44,7 +44,7 @@ export const formatFullRp = (val) => {
     return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(n));
 };
 
-export function SalesTrendLineChart({ data = [], heightClass = 'h-44' }) {
+export function SalesTrendLineChart({ data = [], heightClass = 'h-44', title = 'Tren Omzet (7 Hari Terakhir)' }) {
     const labels = data.map((d) => d.label);
     const values = data.map((d) => Number(d.omzet) || 0);
     const maxVal = Math.max(0, ...values);
@@ -119,7 +119,7 @@ export function SalesTrendLineChart({ data = [], heightClass = 'h-44' }) {
     return (
         <div className="min-w-0">
             <div className="flex items-center justify-between gap-2 mb-2.5">
-                <h4 className="text-sm font-bold text-slate-900">Tren Omzet (7 Hari Terakhir)</h4>
+                <h4 className="text-sm font-bold text-slate-900">{title}</h4>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-bold tabular-nums shrink-0">
                     {formatCompactRp(latestVal)}
                 </span>
