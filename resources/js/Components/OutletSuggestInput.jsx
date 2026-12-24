@@ -387,7 +387,7 @@ export default function OutletSuggestInput({
             {showInlineSimilarChips && (
                 <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                        Outlet mirip di Data Outlet (klik untuk pilih)
+                        Outlet mirip
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                         {suggestions.slice(0, 4).map((entry) => (
@@ -422,11 +422,6 @@ export default function OutletSuggestInput({
                                     ? `Outlet mirip (${suggestions.length})`
                                     : `Data Outlet (${indexedOutlets.length})`}
                             </span>
-                            {trimmedQuery && (
-                                <span className="text-[11px] font-medium text-slate-500 truncate max-w-[180px]">
-                                    Klik untuk isi otomatis
-                                </span>
-                            )}
                         </div>
 
                         <div
