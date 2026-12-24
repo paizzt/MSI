@@ -151,13 +151,59 @@ class User extends Authenticatable
     }
 
     /**
+     * Check if user has a Marketing/Sales role (case-insensitive).
+     */
+    public function hasMarketingRole(): bool
+    {
+        return $this->hasRoleCaseInsensitive([
+            'Marketing', 'Sales', 'Sales Marketing', 'Staff Marketing',
+        ]);
+    }
+
+    /**
+     * Check if user's position is Staff (case-insensitive).
+     */
+    public function hasStaffPosition(): bool
+    {
+        $this->loadMissing('position');
+        $posName = strtolower(trim((string) ($this->position?->name ?? '')));
+        if ($posName === '') {
+            return false;
+        }
+
+        return (bool) preg_match('/\b(staff|staf)\b/i', $posName);
+    }
+
+    /**
+     * Check if user's position is Manager / Supervisor / Head / Lead (case-insensitive).
+     */
+    public function hasLeadershipPosition(): bool
+    {
+        $this->loadMissing('position');
+        $posName = strtolower(trim((string) ($this->position?->name ?? '')));
+        if ($posName === '') {
+            return false;
+        }
+
+        return (bool) preg_match('/\b(manager|manajer|supervisor|spv|head|kepala|kabag|koordinator|leader|lead|direktur|director)\b/i', $posName);
+    }
+
+    /**
      * Check if user is marketing manager / admin.
      */
     public function isAdminMarketing(): bool
     {
-        return $this->isAdminUser() || $this->hasRoleCaseInsensitive([
+        if ($this->isAdminUser()) {
+            return true;
+        }
+
+        if ($this->hasRoleCaseInsensitive([
             'Manager Marketing', 'Supervisor Marketing', 'Head of Marketing', 'Admin Marketing', 'Marketing Manager'
-        ]);
+        ])) {
+            return true;
+        }
+
+        return $this->hasMarketingRole() && $this->hasLeadershipPosition();
     }
 
     /**
@@ -175,8 +221,9 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if user is a Marketing/Sales staff who must only view their own sales data.
-     * Admins, Superadmins, Manajemen, and Admin/Manager Marketing are unrestricted.
+     * Check if user is Marketing Staff who must only view their own sales data.
+     * Applies STRICTLY to users with Marketing/Sales role AND Staff position (or explicit "Staff Marketing" role).
+     * Marketing Managers/Supervisors, Finance, Logistik, Manajemen, and Superadmin are unrestricted.
      */
     public function isMarketingScopedUser(): bool
     {
@@ -184,11 +231,11 @@ class User extends Authenticatable
             return false;
         }
 
-        if ($this->hasRoleCaseInsensitive(['Marketing', 'Sales', 'Sales Marketing', 'Staff Marketing'])) {
+        if ($this->hasRoleCaseInsensitive(['Staff Marketing'])) {
             return true;
         }
 
-        return trim((string) ($this->spreadsheet_sales_name ?? '')) !== '';
+        return $this->hasMarketingRole() && $this->hasStaffPosition();
     }
 
     /**

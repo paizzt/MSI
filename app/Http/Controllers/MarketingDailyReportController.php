@@ -121,25 +121,30 @@ class MarketingDailyReportController extends Controller
                 $spreadsheetSalesTotal = (float) $user->applySalesScope($lrMonthQuery, 'nama_sales')->sum('total');
             }
             $spreadsheetSalesName = $user->getPrimarySalesLabel();
+        } elseif ($user->isAdminUser() || $user->isAdminMarketing()) {
+            $logistikData = (clone $query)->get();
+            foreach ($logistikData as $row) {
+                $spreadsheetSalesTotal += $this->parseNumericAmount($row->grand_total ?: $row->total);
+            }
+            if ($spreadsheetSalesTotal <= 0 && \Illuminate\Support\Facades\Schema::hasTable('logistic_reports')) {
+                $spreadsheetSalesTotal = (float) \App\Models\LogisticReport::whereYear('tanggal', Carbon::now()->year)
+                    ->whereMonth('tanggal', $monthNum)
+                    ->sum('total');
+            }
+            $spreadsheetSalesName = 'Semua Data (Manajemen)';
+            $monthlyTarget = \App\Models\User::sum('monthly_target');
         } elseif ($spreadsheetSalesName) {
             $logistikData = (clone $query)->where('nama_sales', $spreadsheetSalesName)->get();
                 
             foreach ($logistikData as $row) {
-                $spreadsheetSalesTotal += $this->parseNumericAmount($row->grand_total);
+                $spreadsheetSalesTotal += $this->parseNumericAmount($row->grand_total ?: $row->total);
             }
-        } elseif ($user->isAdminUser()) {
-            $logistikData = (clone $query)->get();
-            foreach ($logistikData as $row) {
-                $spreadsheetSalesTotal += $this->parseNumericAmount($row->grand_total);
-            }
-            $spreadsheetSalesName = 'Semua Data (Admin View)';
-            $monthlyTarget = \App\Models\User::sum('monthly_target');
         }
 
-        $isAdminMarketing = $user->isAdminUser();
+        $isAdminMarketing = $user->isAdminUser() || $user->isAdminMarketing();
         $salesUsers = $isAdminMarketing ? \App\Models\User::where('is_active', true)
             ->whereHas('roles', function($q) {
-                $q->where('name', 'Sales');
+                $q->whereIn('name', ['Sales', 'sales', 'Marketing', 'marketing', 'MARKETING']);
             })
             ->orderBy('name')
             ->get(['id', 'name']) : [];
