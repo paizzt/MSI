@@ -515,6 +515,11 @@ class AttendanceController extends Controller
         $message = $request->type === 'check_in' 
             ? ($user->isSatpam() ? 'Berhasil Masuk Shift!' : 'Berhasil Absen Masuk!') 
             : ($user->isSatpam() ? 'Berhasil Keluar Shift (Pergantian Shift Selesai)!' : 'Berhasil Absen Pulang!');
+
+        if ($request->type === 'check_in' && DashboardController::shouldOpenMarketingRekapan($user)) {
+            return redirect()->route('marketing.rekapan.index')->with('success', $message);
+        }
+
         return redirect()->back()->with('success', $message);
     }
 
