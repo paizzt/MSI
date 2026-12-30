@@ -15,7 +15,7 @@
         $jknPct = (float) ($payroll->tunjangan_jkn_persen ?? 5.0);
         $jkkPct = (float) ($payroll->tunjangan_jkk_persen ?? 0.24);
         $jkmPct = (float) ($payroll->tunjangan_jkm_persen ?? 0.30);
-        $jhtPct = (float) ($payroll->tunjangan_jht_persen ?? 5.70);
+        $jhtPct = (float) ($payroll->tunjangan_jht_persen ?? 3.70);
 
         $jknVal = (float) ($payroll->tunjangan_jkn ?? 0);
         $jkkVal = (float) ($payroll->tunjangan_jkk ?? 0);
@@ -41,7 +41,7 @@
         }
         $potPinjaman = (float) ($payroll->potongan_pinjaman ?? 0);
 
-        $bpjsKesPct = $payroll->tanpa_potongan_bpjs ? 1.0 : (float) ($payroll->bpjs_kesehatan_persen ?: 1.0);
+        $bpjsKesPct = $payroll->tanpa_potongan_bpjs ? 1.1 : (float) ($payroll->bpjs_kesehatan_persen ?: 1.1);
         $bpjsTkPct = $payroll->tanpa_potongan_bpjs ? 2.0 : (float) ($payroll->bpjs_ketenagakerjaan_persen ?: 2.0);
 
         $fmtPct = function ($val) {

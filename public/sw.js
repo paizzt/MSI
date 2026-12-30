@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sanzaya-cache-v34';
+const CACHE_NAME = 'sanzaya-cache-v35';
 const STATIC_ASSETS = [
     '/favicon.ico',
     '/favicon.png',

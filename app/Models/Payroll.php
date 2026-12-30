@@ -114,7 +114,7 @@ class Payroll extends Model
 
         $bpjsBase = self::resolveBpjsBase((float)$this->gaji_pokok, (float)($this->umk ?? 0));
 
-        // 2. BPJS Karyawan (1% Kesehatan, 2% Ketenagakerjaan -> memotong THP, mengacu pada UMK jika gaji pokok < UMK)
+        // 2. BPJS Karyawan (1.1% Kesehatan, 2% Ketenagakerjaan -> memotong THP, mengacu pada UMK jika gaji pokok < UMK)
         if ($this->tanpa_potongan_bpjs) {
             $this->bpjs_kesehatan_persen = 0;
             $this->bpjs_kesehatan = 0;
@@ -129,7 +129,7 @@ class Payroll extends Model
             }
         }
 
-        // 3. Tunjangan BPJS Perusahaan (JKN 5%, JKK 0.24%, JKM 0.30%, JHT 5.70% - tambahan/tanggungan perusahaan, tidak mempengaruhi THP)
+        // 3. Tunjangan BPJS Perusahaan (JKN 5%, JKK 0.24%, JKM 0.30%, JHT 3.70% - tambahan/tanggungan perusahaan, tidak mempengaruhi THP)
         $hasDetailedTunjangan = array_key_exists('tunjangan_jkn', $this->attributes)
             || array_key_exists('tunjangan_jkk', $this->attributes)
             || array_key_exists('tunjangan_jkm', $this->attributes)
@@ -160,7 +160,7 @@ class Payroll extends Model
                 $this->bpjs_ketenagakerjaan_perusahaan_persen = round(
                     (float)($this->tunjangan_jkk_persen ?? 0.24)
                     + (float)($this->tunjangan_jkm_persen ?? 0.30)
-                    + (float)($this->tunjangan_jht_persen ?? 5.70),
+                    + (float)($this->tunjangan_jht_persen ?? 3.70),
                     2
                 );
                 $this->bpjs_ketenagakerjaan_perusahaan = (float)$this->tunjangan_jkk

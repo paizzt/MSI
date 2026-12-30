@@ -465,7 +465,7 @@ export default function MySlip({ auth, slips = [], year, user }) {
                                                     <div><span className="text-gray-500 block">Tunjangan JKN ({previewSlip.tunjangan_jkn_persen ?? 5}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewSlip.tunjangan_jkn)}</strong></div>
                                                     <div><span className="text-gray-500 block">Tunjangan JKK ({previewSlip.tunjangan_jkk_persen ?? 0.24}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewSlip.tunjangan_jkk)}</strong></div>
                                                     <div><span className="text-gray-500 block">Tunjangan JKM ({previewSlip.tunjangan_jkm_persen ?? 0.3}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewSlip.tunjangan_jkm)}</strong></div>
-                                                    <div><span className="text-gray-500 block">Tunjangan JHT ({previewSlip.tunjangan_jht_persen ?? 5.7}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewSlip.tunjangan_jht)}</strong></div>
+                                                    <div><span className="text-gray-500 block">Tunjangan JHT ({previewSlip.tunjangan_jht_persen ?? 3.7}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewSlip.tunjangan_jht)}</strong></div>
                                                 </div>
                                             ) : (
                                                 <div className="text-xs text-gray-600">

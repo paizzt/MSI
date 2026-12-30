@@ -80,7 +80,7 @@ class PayrollController extends Controller
                         $table->decimal('tunjangan_jkm', 15, 2)->default(0);
                     }
                     if (!Schema::hasColumn('payrolls', 'tunjangan_jht_persen')) {
-                        $table->decimal('tunjangan_jht_persen', 6, 2)->default(5.70);
+                        $table->decimal('tunjangan_jht_persen', 6, 2)->default(3.70);
                     }
                     if (!Schema::hasColumn('payrolls', 'tunjangan_jht')) {
                         $table->decimal('tunjangan_jht', 15, 2)->default(0);
@@ -733,7 +733,7 @@ class PayrollController extends Controller
                 $bpjsBase = Payroll::resolveBpjsBase((float)$payroll->gaji_pokok, $umk);
 
                 if (!$payroll->tanpa_potongan_bpjs) {
-                    $kesPct = (float)($payroll->bpjs_kesehatan_persen > 0 ? $payroll->bpjs_kesehatan_persen : 1.0);
+                    $kesPct = (float)($payroll->bpjs_kesehatan_persen > 0 ? $payroll->bpjs_kesehatan_persen : 1.1);
                     $tkPct = (float)($payroll->bpjs_ketenagakerjaan_persen > 0 ? $payroll->bpjs_ketenagakerjaan_persen : 2.0);
                     $payroll->bpjs_kesehatan_persen = $kesPct;
                     $payroll->bpjs_kesehatan = round(($bpjsBase * $kesPct) / 100);
@@ -744,7 +744,7 @@ class PayrollController extends Controller
                 $jknPct = (float)($payroll->tunjangan_jkn_persen > 0 ? $payroll->tunjangan_jkn_persen : 5.0);
                 $jkkPct = (float)($payroll->tunjangan_jkk_persen > 0 ? $payroll->tunjangan_jkk_persen : 0.24);
                 $jkmPct = (float)($payroll->tunjangan_jkm_persen > 0 ? $payroll->tunjangan_jkm_persen : 0.30);
-                $jhtPct = (float)($payroll->tunjangan_jht_persen > 0 ? $payroll->tunjangan_jht_persen : 5.70);
+                $jhtPct = (float)($payroll->tunjangan_jht_persen > 0 ? $payroll->tunjangan_jht_persen : 3.70);
 
                 $payroll->tunjangan_jkn_persen = $jknPct;
                 $payroll->tunjangan_jkn = round(($bpjsBase * $jknPct) / 100);
@@ -921,8 +921,8 @@ class PayrollController extends Controller
                 'umk' => $umk,
                 'bpjs_base' => $bpjsBase,
                 'tanpa_potongan_bpjs' => $tanpaBpjs,
-                'bpjs_kesehatan_persen' => $tanpaBpjs ? 0.0 : 1.0,
-                'bpjs_kesehatan' => $tanpaBpjs ? 0.0 : round(($bpjsBase * 1.0) / 100),
+                'bpjs_kesehatan_persen' => $tanpaBpjs ? 0.0 : 1.1,
+                'bpjs_kesehatan' => $tanpaBpjs ? 0.0 : round(($bpjsBase * 1.1) / 100),
                 'bpjs_ketenagakerjaan_persen' => $tanpaBpjs ? 0.0 : 2.0,
                 'bpjs_ketenagakerjaan' => $tanpaBpjs ? 0.0 : round(($bpjsBase * 2.0) / 100),
                 'tunjangan_jkn_persen' => 5.0,
@@ -931,10 +931,10 @@ class PayrollController extends Controller
                 'tunjangan_jkk' => round(($bpjsBase * 0.24) / 100),
                 'tunjangan_jkm_persen' => 0.30,
                 'tunjangan_jkm' => round(($bpjsBase * 0.30) / 100),
-                'tunjangan_jht_persen' => 5.70,
-                'tunjangan_jht' => round(($bpjsBase * 5.70) / 100),
+                'tunjangan_jht_persen' => 3.70,
+                'tunjangan_jht' => round(($bpjsBase * 3.70) / 100),
                 'bpjs_kesehatan_perusahaan_persen' => 5.0,
-                'bpjs_ketenagakerjaan_perusahaan_persen' => 6.24,
+                'bpjs_ketenagakerjaan_perusahaan_persen' => 4.24,
                 'jumlah_terlambat' => $metrics['jumlah_terlambat'],
                 'tarif_potongan_terlambat' => $metrics['tarif_potongan_terlambat'],
                 'potongan_keterlambatan' => $metrics['nominal_potongan_terlambat'],
@@ -1082,7 +1082,7 @@ class PayrollController extends Controller
             $payroll->bpjs_ketenagakerjaan_persen = 0;
             $payroll->bpjs_ketenagakerjaan = 0;
         } else {
-            $kesPct = (float)($request->bpjs_kesehatan_persen ?? 1.0);
+            $kesPct = (float)($request->bpjs_kesehatan_persen ?? 1.1);
             $tkPct = (float)($request->bpjs_ketenagakerjaan_persen ?? 2.0);
             $payroll->bpjs_kesehatan_persen = $kesPct;
             $payroll->bpjs_kesehatan = $request->filled('bpjs_kesehatan') ? (float)$request->bpjs_kesehatan : round(($bpjsBase * $kesPct) / 100);
@@ -1095,11 +1095,11 @@ class PayrollController extends Controller
         $payroll->potongan_absen = (float)($request->potongan_absen ?? 0);
         $payroll->potongan_lainnya = (float)($request->potongan_lainnya ?? 0);
 
-        // Tunjangan BPJS Perusahaan (JKN 5%, JKK 0.24%, JKM 0.30%, JHT 5.70% - tidak mempengaruhi gaji pokok / THP)
+        // Tunjangan BPJS Perusahaan (JKN 5%, JKK 0.24%, JKM 0.30%, JHT 3.70% - tidak mempengaruhi gaji pokok / THP)
         $jknPct = (float)($request->tunjangan_jkn_persen ?? 5.0);
         $jkkPct = (float)($request->tunjangan_jkk_persen ?? 0.24);
         $jkmPct = (float)($request->tunjangan_jkm_persen ?? 0.30);
-        $jhtPct = (float)($request->tunjangan_jht_persen ?? 5.70);
+        $jhtPct = (float)($request->tunjangan_jht_persen ?? 3.70);
 
         $payroll->tunjangan_jkn_persen = $jknPct;
         $payroll->tunjangan_jkn = $request->filled('tunjangan_jkn') ? (float)$request->tunjangan_jkn : round(($bpjsBase * $jknPct) / 100);
@@ -1318,8 +1318,8 @@ class PayrollController extends Controller
             $payroll->bpjs_ketenagakerjaan = 0;
         } else {
             $bpjsBase = Payroll::resolveBpjsBase((float)$payroll->gaji_pokok, $umk);
-            $payroll->bpjs_kesehatan_persen = 1.0;
-            $payroll->bpjs_kesehatan = round(($bpjsBase * 1.0) / 100);
+            $payroll->bpjs_kesehatan_persen = 1.1;
+            $payroll->bpjs_kesehatan = round(($bpjsBase * 1.1) / 100);
             $payroll->bpjs_ketenagakerjaan_persen = 2.0;
             $payroll->bpjs_ketenagakerjaan = round(($bpjsBase * 2.0) / 100);
         }
@@ -1425,9 +1425,9 @@ class PayrollController extends Controller
                 $payroll->bpjs_kesehatan = 0;
                 $payroll->bpjs_ketenagakerjaan = 0;
             } else {
-                $payroll->bpjs_kesehatan_persen = 1.0;
+                $payroll->bpjs_kesehatan_persen = 1.1;
                 $payroll->bpjs_ketenagakerjaan_persen = 2.0;
-                $payroll->bpjs_kesehatan = round(($bpjsBase * 1.0) / 100);
+                $payroll->bpjs_kesehatan = round(($bpjsBase * 1.1) / 100);
                 $payroll->bpjs_ketenagakerjaan = round(($bpjsBase * 2.0) / 100);
             }
 
@@ -1438,8 +1438,8 @@ class PayrollController extends Controller
             $payroll->tunjangan_jkk = round(($bpjsBase * 0.24) / 100);
             $payroll->tunjangan_jkm_persen = 0.30;
             $payroll->tunjangan_jkm = round(($bpjsBase * 0.30) / 100);
-            $payroll->tunjangan_jht_persen = 5.70;
-            $payroll->tunjangan_jht = round(($bpjsBase * 5.70) / 100);
+            $payroll->tunjangan_jht_persen = 3.70;
+            $payroll->tunjangan_jht = round(($bpjsBase * 3.70) / 100);
 
             $payroll->recalculate();
             $payroll->save();
@@ -1660,11 +1660,11 @@ class PayrollController extends Controller
             'Tunjangan JKN (5%)',
             'Tunjangan JKK (0.24%)',
             'Tunjangan JKM (0.30%)',
-            'Tunjangan JHT (5.70%)',
+            'Tunjangan JHT (3.70%)',
             'Total BPJS Perusahaan',
             'Jumlah Terlambat (Kali)',
             'Potongan Keterlambatan (Rp)',
-            'Iuran BPJS Kesehatan (1%)',
+            'Iuran BPJS Kesehatan (1.1%)',
             'Iuran BPJS Ketenagakerjaan (2%)',
             'Potongan Pinjaman',
             'Pajak (PPh 21)',

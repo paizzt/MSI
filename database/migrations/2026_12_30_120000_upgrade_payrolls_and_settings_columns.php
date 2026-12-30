@@ -50,7 +50,7 @@ return new class extends Migration
                     $table->decimal('tunjangan_jkm', 15, 2)->default(0);
                 }
                 if (!Schema::hasColumn('payrolls', 'tunjangan_jht_persen')) {
-                    $table->decimal('tunjangan_jht_persen', 6, 2)->default(5.70);
+                    $table->decimal('tunjangan_jht_persen', 6, 2)->default(3.70);
                 }
                 if (!Schema::hasColumn('payrolls', 'tunjangan_jht')) {
                     $table->decimal('tunjangan_jht', 15, 2)->default(0);

@@ -100,7 +100,7 @@ const getCompanyBpjsParts = (p) => {
         jknPct: p?.tunjangan_jkn_persen ?? 5,
         jkkPct: p?.tunjangan_jkk_persen ?? 0.24,
         jkmPct: p?.tunjangan_jkm_persen ?? 0.3,
-        jhtPct: p?.tunjangan_jht_persen ?? 5.7,
+        jhtPct: p?.tunjangan_jht_persen ?? 3.7,
     };
 };
 
@@ -183,7 +183,7 @@ export default function Index({
         tarif_lembur_sabtu: defaultRates.tarif_lembur_sabtu,
 
         tanpa_potongan_bpjs: false,
-        bpjs_kesehatan_persen: '1.0',
+        bpjs_kesehatan_persen: '1.1',
         bpjs_kesehatan: '',
         bpjs_ketenagakerjaan_persen: '2.0',
         bpjs_ketenagakerjaan: '',
@@ -199,7 +199,7 @@ export default function Index({
         tunjangan_jkk: '',
         tunjangan_jkm_persen: '0.30',
         tunjangan_jkm: '',
-        tunjangan_jht_persen: '5.70',
+        tunjangan_jht_persen: '3.7',
         tunjangan_jht: '',
     });
 
@@ -211,12 +211,12 @@ export default function Index({
     const recalculateBpjsFromGaji = (prev, gajiPokokVal, nextTanpaBpjs = prev.tanpa_potongan_bpjs) => {
         const umkVal = parseFloat(prev.umk) || defaultRates.umk || 0;
         const bpjsBase = resolveBpjsBase(gajiPokokVal, umkVal);
-        const kesPct = nextTanpaBpjs ? 0 : (parseFloat(prev.bpjs_kesehatan_persen) || 1.0);
+        const kesPct = nextTanpaBpjs ? 0 : (parseFloat(prev.bpjs_kesehatan_persen) || 1.1);
         const tkPct = nextTanpaBpjs ? 0 : (parseFloat(prev.bpjs_ketenagakerjaan_persen) || 2.0);
         const jknPct = parseFloat(prev.tunjangan_jkn_persen) || 5.0;
         const jkkPct = parseFloat(prev.tunjangan_jkk_persen) || 0.24;
         const jkmPct = parseFloat(prev.tunjangan_jkm_persen) || 0.30;
-        const jhtPct = parseFloat(prev.tunjangan_jht_persen) || 5.70;
+        const jhtPct = parseFloat(prev.tunjangan_jht_persen) || 3.7;
 
         return {
             bpjs_kesehatan: nextTanpaBpjs ? 0 : (bpjsBase > 0 ? Math.round((bpjsBase * kesPct) / 100) : ''),
@@ -408,7 +408,7 @@ export default function Index({
                     operasional: operasional,
                     umk: defaultRates.umk,
                     tanpa_potongan_bpjs: isTanpaBpjs,
-                    bpjs_kesehatan_persen: isTanpaBpjs ? '0' : (prev.bpjs_kesehatan_persen === '0' ? '1.0' : prev.bpjs_kesehatan_persen),
+                    bpjs_kesehatan_persen: isTanpaBpjs ? '0' : (prev.bpjs_kesehatan_persen === '0' ? '1.1' : prev.bpjs_kesehatan_persen),
                     bpjs_ketenagakerjaan_persen: isTanpaBpjs ? '0' : (prev.bpjs_ketenagakerjaan_persen === '0' ? '2.0' : prev.bpjs_ketenagakerjaan_persen),
                 };
                 return {
@@ -438,8 +438,8 @@ export default function Index({
             return {
                 ...prev,
                 tanpa_potongan_bpjs: false,
-                bpjs_kesehatan_persen: '1.0',
-                bpjs_kesehatan: bpjsBase > 0 ? Math.round((bpjsBase * 1.0) / 100) : '',
+                bpjs_kesehatan_persen: '1.1',
+                bpjs_kesehatan: bpjsBase > 0 ? Math.round((bpjsBase * 1.1) / 100) : '',
                 bpjs_ketenagakerjaan_persen: '2.0',
                 bpjs_ketenagakerjaan: bpjsBase > 0 ? Math.round((bpjsBase * 2.0) / 100) : '',
             };
@@ -478,7 +478,7 @@ export default function Index({
             jumlah_jam_lembur_sabtu: 0,
             tarif_lembur_sabtu: defaultRates.tarif_lembur_sabtu,
             tanpa_potongan_bpjs: false,
-            bpjs_kesehatan_persen: '1.0',
+            bpjs_kesehatan_persen: '1.1',
             bpjs_kesehatan: '',
             bpjs_ketenagakerjaan_persen: '2.0',
             bpjs_ketenagakerjaan: '',
@@ -493,7 +493,7 @@ export default function Index({
             tunjangan_jkk: '',
             tunjangan_jkm_persen: '0.30',
             tunjangan_jkm: '',
-            tunjangan_jht_persen: '5.70',
+            tunjangan_jht_persen: '3.7',
             tunjangan_jht: '',
         });
         setIsFormOpen(true);
@@ -543,7 +543,7 @@ export default function Index({
             tarif_lembur_sabtu: p.tarif_lembur_sabtu ?? defaultRates.tarif_lembur_sabtu,
 
             tanpa_potongan_bpjs: isTanpaBpjs,
-            bpjs_kesehatan_persen: isTanpaBpjs ? '0' : String(p.bpjs_kesehatan_persen ?? '1.0'),
+            bpjs_kesehatan_persen: isTanpaBpjs ? '0' : String(p.bpjs_kesehatan_persen ?? '1.1'),
             bpjs_kesehatan: isTanpaBpjs ? 0 : (p.bpjs_kesehatan ?? ''),
             bpjs_ketenagakerjaan_persen: isTanpaBpjs ? '0' : String(p.bpjs_ketenagakerjaan_persen ?? '2.0'),
             bpjs_ketenagakerjaan: isTanpaBpjs ? 0 : (p.bpjs_ketenagakerjaan ?? ''),
@@ -559,8 +559,8 @@ export default function Index({
             tunjangan_jkk: coBpjs.hasDetail ? coBpjs.jkk : (bpjsBase > 0 ? Math.round((bpjsBase * 0.24) / 100) : ''),
             tunjangan_jkm_persen: String(coBpjs.jkmPct ?? '0.30'),
             tunjangan_jkm: coBpjs.hasDetail ? coBpjs.jkm : (bpjsBase > 0 ? Math.round((bpjsBase * 0.30) / 100) : ''),
-            tunjangan_jht_persen: String(coBpjs.jhtPct ?? '5.70'),
-            tunjangan_jht: coBpjs.hasDetail ? coBpjs.jht : (bpjsBase > 0 ? Math.round((bpjsBase * 5.70) / 100) : ''),
+            tunjangan_jht_persen: String(coBpjs.jhtPct ?? '3.7'),
+            tunjangan_jht: coBpjs.hasDetail ? coBpjs.jht : (bpjsBase > 0 ? Math.round((bpjsBase * 3.7) / 100) : ''),
         });
         setIsFormOpen(true);
         fetchAttendanceSummary(p.user_id, p.period_month, p.period_year, false);
