@@ -749,6 +749,8 @@ class AttendanceController extends Controller
             } else {
                 DB::table('payroll_settings')->insert([
                     'tarif_potongan_terlambat' => 20000,
+                    'tarif_lembur_per_jam' => 20000,
+                    'umk' => 0,
                     'tarif_lembur_weekday_pertama' => 30000,
                     'tarif_lembur_weekday_berikutnya' => 20000,
                     'tarif_lembur_sabtu' => 20000,

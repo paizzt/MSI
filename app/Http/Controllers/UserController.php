@@ -533,8 +533,12 @@ class UserController extends Controller
                     ->where('period_year', $curYear)
                     ->first();
                 if ($payroll) {
+                    $settings = PayrollController::getPayrollSettings();
+                    $umk = (float)($settings['umk'] ?? $payroll->umk ?? 0);
+                    $payroll->umk = $umk;
                     $payroll->gaji_pokok = (float)($user->salary ?? 0);
                     $payroll->operasional = (float)($user->operational_allowance ?? 0);
+                    $bpjsBase = \App\Models\Payroll::resolveBpjsBase((float)$payroll->gaji_pokok, $umk);
                     if ($request->has('tanpa_potongan_bpjs')) {
                         $tanpaBpjs = (bool)$user->tanpa_potongan_bpjs;
                         $payroll->tanpa_potongan_bpjs = $tanpaBpjs;
@@ -550,11 +554,17 @@ class UserController extends Controller
                             if ((float)$payroll->bpjs_ketenagakerjaan_persen <= 0) {
                                 $payroll->bpjs_ketenagakerjaan_persen = 2.0;
                             }
-                            $bpjsBase = (float)$payroll->gaji_pokok;
                             $payroll->bpjs_kesehatan = round(($bpjsBase * (float)$payroll->bpjs_kesehatan_persen) / 100);
                             $payroll->bpjs_ketenagakerjaan = round(($bpjsBase * (float)$payroll->bpjs_ketenagakerjaan_persen) / 100);
                         }
+                    } elseif (!$payroll->tanpa_potongan_bpjs) {
+                        $payroll->bpjs_kesehatan = round(($bpjsBase * (float)($payroll->bpjs_kesehatan_persen ?: 1.0)) / 100);
+                        $payroll->bpjs_ketenagakerjaan = round(($bpjsBase * (float)($payroll->bpjs_ketenagakerjaan_persen ?: 2.0)) / 100);
                     }
+                    $payroll->tunjangan_jkn = round(($bpjsBase * (float)($payroll->tunjangan_jkn_persen ?: 5.0)) / 100);
+                    $payroll->tunjangan_jkk = round(($bpjsBase * (float)($payroll->tunjangan_jkk_persen ?: 0.24)) / 100);
+                    $payroll->tunjangan_jkm = round(($bpjsBase * (float)($payroll->tunjangan_jkm_persen ?: 0.30)) / 100);
+                    $payroll->tunjangan_jht = round(($bpjsBase * (float)($payroll->tunjangan_jht_persen ?: 5.70)) / 100);
                     $payroll->recalculate();
                     $payroll->save();
                 }

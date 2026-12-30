@@ -372,10 +372,11 @@ class AttendanceRecapController extends Controller
                             $offHours = max(1, min(24, $coHour - $ciHour));
                             $userSummaries[$att->user_id]['lembur_sabtu'] = ($userSummaries[$att->user_id]['lembur_sabtu'] ?? 0) + $offHours;
                         } elseif ($isSaturday) {
-                            $userSummaries[$att->user_id]['lembur_sabtu'] = ($userSummaries[$att->user_id]['lembur_sabtu'] ?? 0) + max(1, min(24 - $startSabtuHour, $coHour - $startSabtuHour));
+                            $satHours = 1 + max(0, min(max(0, 24 - $startSabtuHour), $coHour - $startSabtuHour));
+                            $userSummaries[$att->user_id]['lembur_sabtu'] = ($userSummaries[$att->user_id]['lembur_sabtu'] ?? 0) + $satHours;
                         } else {
                             $userSummaries[$att->user_id]['lembur_weekday_pertama'] = ($userSummaries[$att->user_id]['lembur_weekday_pertama'] ?? 0) + 1;
-                            $userSummaries[$att->user_id]['lembur_weekday_berikutnya'] = ($userSummaries[$att->user_id]['lembur_weekday_berikutnya'] ?? 0) + max(0, min(24 - $startWeekdayHour, $coHour - $startWeekdayHour));
+                            $userSummaries[$att->user_id]['lembur_weekday_berikutnya'] = ($userSummaries[$att->user_id]['lembur_weekday_berikutnya'] ?? 0) + max(0, min(max(0, 24 - $startWeekdayHour), $coHour - $startWeekdayHour));
                         }
                     }
                 }
@@ -440,6 +441,7 @@ class AttendanceRecapController extends Controller
             $uSum['lembur_weekday_pertama'] = $uSum['lembur_weekday_pertama'] ?? 0;
             $uSum['lembur_weekday_berikutnya'] = $uSum['lembur_weekday_berikutnya'] ?? 0;
             $uSum['lembur_sabtu'] = $uSum['lembur_sabtu'] ?? 0;
+            $uSum['total_jam_lembur'] = $uSum['lembur_weekday_pertama'] + $uSum['lembur_weekday_berikutnya'] + $uSum['lembur_sabtu'];
             $uSum['nominal_potongan_terlambat'] = ($uSum['terlambat'] ?? 0) * $payrollSettings['tarif_potongan_terlambat'];
             $uSum['nominal_lembur'] = ($uSum['lembur_weekday_pertama'] * $payrollSettings['tarif_lembur_weekday_pertama'])
                 + ($uSum['lembur_weekday_berikutnya'] * $payrollSettings['tarif_lembur_weekday_berikutnya'])

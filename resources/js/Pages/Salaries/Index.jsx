@@ -58,6 +58,52 @@ const getStatusMeta = (status) => {
     return { label: 'Draft', dot: 'bg-gray-400', text: 'text-gray-600' };
 };
 
+const resolveBpjsBase = (gajiPokok, umk) => {
+    const gp = parseFloat(gajiPokok) || 0;
+    const u = parseFloat(umk) || 0;
+    if (gp <= 0) return 0;
+    if (u > 0 && gp < u) return u;
+    return gp;
+};
+
+const getJamLembur = (p) => {
+    const direct = Number(p?.jumlah_jam_lembur || 0);
+    if (direct > 0) return direct;
+    return (
+        Number(p?.jumlah_lembur_weekday_pertama || 0) +
+        Number(p?.jumlah_jam_lembur_weekday_berikutnya || 0) +
+        Number(p?.jumlah_jam_lembur_sabtu || 0)
+    );
+};
+
+const getLateAndAbsen = (p) => {
+    const rawLate = Number(p?.potongan_keterlambatan || 0);
+    const rawAbsen = Number(p?.potongan_absen || 0);
+    const jmlTerlambat = Number(p?.jumlah_terlambat || 0);
+    if (rawLate <= 0 && jmlTerlambat > 0 && rawAbsen > 0) {
+        return { potonganKeterlambatan: rawAbsen, potonganAbsen: 0 };
+    }
+    return { potonganKeterlambatan: rawLate, potonganAbsen: rawAbsen };
+};
+
+const getCompanyBpjsParts = (p) => {
+    const jkn = Number(p?.tunjangan_jkn || 0);
+    const jkk = Number(p?.tunjangan_jkk || 0);
+    const jkm = Number(p?.tunjangan_jkm || 0);
+    const jht = Number(p?.tunjangan_jht || 0);
+    return {
+        hasDetail: jkn + jkk + jkm + jht > 0,
+        jkn,
+        jkk,
+        jkm,
+        jht,
+        jknPct: p?.tunjangan_jkn_persen ?? 5,
+        jkkPct: p?.tunjangan_jkk_persen ?? 0.24,
+        jkmPct: p?.tunjangan_jkm_persen ?? 0.3,
+        jhtPct: p?.tunjangan_jht_persen ?? 5.7,
+    };
+};
+
 export default function Index({
     auth,
     payrolls = [],
@@ -79,6 +125,9 @@ export default function Index({
         tarif_lembur_weekday_pertama: Number(payrollSettings?.tarif_lembur_weekday_pertama ?? 30000),
         tarif_lembur_weekday_berikutnya: Number(payrollSettings?.tarif_lembur_weekday_berikutnya ?? 20000),
         tarif_lembur_sabtu: Number(payrollSettings?.tarif_lembur_sabtu ?? 20000),
+        umk: Number(payrollSettings?.umk ?? 0),
+        jam_mulai_lembur_weekday: payrollSettings?.jam_mulai_lembur_weekday || '20:00',
+        jam_mulai_lembur_sabtu: payrollSettings?.jam_mulai_lembur_sabtu || '14:00',
     };
 
     const [currentPage, setCurrentPage] = useState(1);
@@ -101,6 +150,7 @@ export default function Index({
         tarif_lembur_weekday_pertama: defaultRates.tarif_lembur_weekday_pertama,
         tarif_lembur_weekday_berikutnya: defaultRates.tarif_lembur_weekday_berikutnya,
         tarif_lembur_sabtu: defaultRates.tarif_lembur_sabtu,
+        umk: defaultRates.umk,
         month: month,
         year: year,
         sync_existing: true,
@@ -115,6 +165,7 @@ export default function Index({
         notes: '',
 
         gaji_pokok: '',
+        umk: defaultRates.umk,
         operasional: '',
         tunjangan_jabatan: '',
         thr: '',
@@ -122,6 +173,8 @@ export default function Index({
 
         jumlah_terlambat: 0,
         tarif_potongan_terlambat: defaultRates.tarif_potongan_terlambat,
+        potongan_keterlambatan: '',
+        jumlah_jam_lembur: 0,
         jumlah_lembur_weekday_pertama: 0,
         tarif_lembur_weekday_pertama: defaultRates.tarif_lembur_weekday_pertama,
         jumlah_jam_lembur_weekday_berikutnya: 0,
@@ -134,20 +187,53 @@ export default function Index({
         bpjs_kesehatan: '',
         bpjs_ketenagakerjaan_persen: '2.0',
         bpjs_ketenagakerjaan: '',
+        potongan_pinjaman: '',
         pajak: '',
         piutang: '',
         potongan_absen: '',
         potongan_lainnya: '',
 
-        bpjs_kesehatan_perusahaan_persen: '4.0',
-        bpjs_kesehatan_perusahaan: '',
-        bpjs_ketenagakerjaan_perusahaan_persen: '4.24',
-        bpjs_ketenagakerjaan_perusahaan: '',
+        tunjangan_jkn_persen: '5.0',
+        tunjangan_jkn: '',
+        tunjangan_jkk_persen: '0.24',
+        tunjangan_jkk: '',
+        tunjangan_jkm_persen: '0.30',
+        tunjangan_jkm: '',
+        tunjangan_jht_persen: '5.70',
+        tunjangan_jht: '',
     });
 
     const formatRp = (val) => {
         if (!val || isNaN(val)) return 'Rp 0';
         return `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(val))}`;
+    };
+
+    const recalculateBpjsFromGaji = (prev, gajiPokokVal, nextTanpaBpjs = prev.tanpa_potongan_bpjs) => {
+        const umkVal = parseFloat(prev.umk) || defaultRates.umk || 0;
+        const bpjsBase = resolveBpjsBase(gajiPokokVal, umkVal);
+        const kesPct = nextTanpaBpjs ? 0 : (parseFloat(prev.bpjs_kesehatan_persen) || 1.0);
+        const tkPct = nextTanpaBpjs ? 0 : (parseFloat(prev.bpjs_ketenagakerjaan_persen) || 2.0);
+        const jknPct = parseFloat(prev.tunjangan_jkn_persen) || 5.0;
+        const jkkPct = parseFloat(prev.tunjangan_jkk_persen) || 0.24;
+        const jkmPct = parseFloat(prev.tunjangan_jkm_persen) || 0.30;
+        const jhtPct = parseFloat(prev.tunjangan_jht_persen) || 5.70;
+
+        return {
+            bpjs_kesehatan: nextTanpaBpjs ? 0 : (bpjsBase > 0 ? Math.round((bpjsBase * kesPct) / 100) : ''),
+            bpjs_ketenagakerjaan: nextTanpaBpjs ? 0 : (bpjsBase > 0 ? Math.round((bpjsBase * tkPct) / 100) : ''),
+            tunjangan_jkn: bpjsBase > 0 ? Math.round((bpjsBase * jknPct) / 100) : '',
+            tunjangan_jkk: bpjsBase > 0 ? Math.round((bpjsBase * jkkPct) / 100) : '',
+            tunjangan_jkm: bpjsBase > 0 ? Math.round((bpjsBase * jkmPct) / 100) : '',
+            tunjangan_jht: bpjsBase > 0 ? Math.round((bpjsBase * jhtPct) / 100) : '',
+        };
+    };
+
+    const handleGajiPokokChange = (val) => {
+        setData((prev) => ({
+            ...prev,
+            gaji_pokok: val,
+            ...recalculateBpjsFromGaji(prev, val),
+        }));
     };
 
     const updateOvertimeAndLateFields = (updates) => {
@@ -164,11 +250,13 @@ export default function Index({
             const jmlSabtu = Math.max(0, parseInt(next.jumlah_jam_lembur_sabtu, 10) || 0);
             const tarifSabtu = Math.max(0, parseFloat(next.tarif_lembur_sabtu) || 0);
 
+            const totalJamLembur = jmlWk1 + jmlWkNext + jmlSabtu;
             const totalLembur = Math.round((jmlWk1 * tarifWk1) + (jmlWkNext * tarifWkNext) + (jmlSabtu * tarifSabtu));
 
             return {
                 ...next,
-                potongan_absen: potTerlambat,
+                potongan_keterlambatan: potTerlambat,
+                jumlah_jam_lembur: totalJamLembur,
                 lembur: totalLembur,
             };
         });
@@ -189,51 +277,71 @@ export default function Index({
 
     const computedTotals = useMemo(() => {
         const gajiPokok = parseFloat(data.gaji_pokok) || 0;
+        const umkVal = parseFloat(data.umk) || 0;
+        const bpjsBase = resolveBpjsBase(gajiPokok, umkVal);
+        const usingUmk = umkVal > 0 && gajiPokok > 0 && gajiPokok < umkVal;
+
         const operasional = parseFloat(data.operasional) || 0;
         const tunjanganJabatan = parseFloat(data.tunjangan_jabatan) || 0;
         const thr = parseFloat(data.thr) || 0;
         const lembur = parseFloat(data.lembur) || 0;
 
+        // Tunjangan JKN/JKK/JKM/JHT adalah tanggungan perusahaan dan tidak mempengaruhi gaji pokok / THP
         const totalPenerimaan = gajiPokok + operasional + tunjanganJabatan + thr + lembur;
 
         const kesPercent = parseFloat(data.bpjs_kesehatan_persen) || 0;
         const tkPercent = parseFloat(data.bpjs_ketenagakerjaan_persen) || 0;
-        const kesCoPercent = parseFloat(data.bpjs_kesehatan_perusahaan_persen) || 0;
-        const tkCoPercent = parseFloat(data.bpjs_ketenagakerjaan_perusahaan_persen) || 0;
+        const jknPercent = parseFloat(data.tunjangan_jkn_persen) || 0;
+        const jkkPercent = parseFloat(data.tunjangan_jkk_persen) || 0;
+        const jkmPercent = parseFloat(data.tunjangan_jkm_persen) || 0;
+        const jhtPercent = parseFloat(data.tunjangan_jht_persen) || 0;
 
-        const bpjsKes = data.tanpa_potongan_bpjs ? 0 : (data.bpjs_kesehatan !== '' ? parseFloat(data.bpjs_kesehatan) || 0 : Math.round((gajiPokok * kesPercent) / 100));
-        const bpjsTk = data.tanpa_potongan_bpjs ? 0 : (data.bpjs_ketenagakerjaan !== '' ? parseFloat(data.bpjs_ketenagakerjaan) || 0 : Math.round((gajiPokok * tkPercent) / 100));
+        const bpjsKes = data.tanpa_potongan_bpjs
+            ? 0
+            : (data.bpjs_kesehatan !== '' ? parseFloat(data.bpjs_kesehatan) || 0 : Math.round((bpjsBase * kesPercent) / 100));
+        const bpjsTk = data.tanpa_potongan_bpjs
+            ? 0
+            : (data.bpjs_ketenagakerjaan !== '' ? parseFloat(data.bpjs_ketenagakerjaan) || 0 : Math.round((bpjsBase * tkPercent) / 100));
 
-        const bpjsKesCo = data.bpjs_kesehatan_perusahaan !== '' ? parseFloat(data.bpjs_kesehatan_perusahaan) || 0 : Math.round((gajiPokok * kesCoPercent) / 100);
-        const bpjsTkCo = data.bpjs_ketenagakerjaan_perusahaan !== '' ? parseFloat(data.bpjs_ketenagakerjaan_perusahaan) || 0 : Math.round((gajiPokok * tkCoPercent) / 100);
+        const tunjanganJkn = data.tunjangan_jkn !== '' ? parseFloat(data.tunjangan_jkn) || 0 : Math.round((bpjsBase * jknPercent) / 100);
+        const tunjanganJkk = data.tunjangan_jkk !== '' ? parseFloat(data.tunjangan_jkk) || 0 : Math.round((bpjsBase * jkkPercent) / 100);
+        const tunjanganJkm = data.tunjangan_jkm !== '' ? parseFloat(data.tunjangan_jkm) || 0 : Math.round((bpjsBase * jkmPercent) / 100);
+        const tunjanganJht = data.tunjangan_jht !== '' ? parseFloat(data.tunjangan_jht) || 0 : Math.round((bpjsBase * jhtPercent) / 100);
 
+        const potonganKeterlambatan = parseFloat(data.potongan_keterlambatan) || 0;
+        const potonganPinjaman = parseFloat(data.potongan_pinjaman) || 0;
         const pajak = parseFloat(data.pajak) || 0;
-        const piutang = parseFloat(data.piutang) || 0;
         const potonganAbsen = parseFloat(data.potongan_absen) || 0;
+        const piutang = parseFloat(data.piutang) || 0;
         const potonganLain = parseFloat(data.potongan_lainnya) || 0;
 
-        const totalPotongan = bpjsKes + bpjsTk + pajak + piutang + potonganAbsen + potonganLain;
-        const totalBpjsPerusahaan = bpjsKesCo + bpjsTkCo;
+        const totalPotongan =
+            bpjsKes +
+            bpjsTk +
+            potonganKeterlambatan +
+            potonganPinjaman +
+            pajak +
+            potonganAbsen +
+            piutang +
+            potonganLain;
+        const totalBpjsPerusahaan = tunjanganJkn + tunjanganJkk + tunjanganJkm + tunjanganJht;
         const totalDiterima = Math.max(0, totalPenerimaan - totalPotongan);
-        const sisaOperasional = Math.max(0, operasional - potonganAbsen);
-
-        const subLemburWk1 = (parseInt(data.jumlah_lembur_weekday_pertama, 10) || 0) * (parseFloat(data.tarif_lembur_weekday_pertama) || 0);
-        const subLemburWkNext = (parseInt(data.jumlah_jam_lembur_weekday_berikutnya, 10) || 0) * (parseFloat(data.tarif_lembur_weekday_berikutnya) || 0);
-        const subLemburSabtu = (parseInt(data.jumlah_jam_lembur_sabtu, 10) || 0) * (parseFloat(data.tarif_lembur_sabtu) || 0);
+        const sisaOperasional = Math.max(0, operasional - potonganKeterlambatan);
 
         return {
+            bpjsBase,
+            usingUmk,
             totalPenerimaan,
             bpjsKes,
             bpjsTk,
-            bpjsKesCo,
-            bpjsTkCo,
+            tunjanganJkn,
+            tunjanganJkk,
+            tunjanganJkm,
+            tunjanganJht,
             totalPotongan,
             totalBpjsPerusahaan,
             totalDiterima,
             sisaOperasional,
-            subLemburWk1,
-            subLemburWkNext,
-            subLemburSabtu,
         };
     }, [data]);
 
@@ -256,6 +364,7 @@ export default function Index({
                     const jmlWk1 = att.jumlah_lembur_weekday_pertama ?? 0;
                     const jmlWkNext = att.jumlah_jam_lembur_weekday_berikutnya ?? 0;
                     const jmlSabtu = att.jumlah_jam_lembur_sabtu ?? 0;
+                    const jmlJamLembur = jmlWk1 + jmlWkNext + jmlSabtu;
 
                     const potTerlambat = Math.round(jmlTerlambat * tarifTerlambat);
                     const totalLembur = Math.round((jmlWk1 * tarifWk1) + (jmlWkNext * tarifWkNext) + (jmlSabtu * tarifSabtu));
@@ -263,10 +372,11 @@ export default function Index({
                     return {
                         ...prev,
                         jumlah_terlambat: jmlTerlambat,
+                        potongan_keterlambatan: potTerlambat,
+                        jumlah_jam_lembur: jmlJamLembur,
                         jumlah_lembur_weekday_pertama: jmlWk1,
                         jumlah_jam_lembur_weekday_berikutnya: jmlWkNext,
                         jumlah_jam_lembur_sabtu: jmlSabtu,
-                        potongan_absen: potTerlambat,
                         lembur: totalLembur,
                     };
                 });
@@ -291,24 +401,19 @@ export default function Index({
             const isTanpaBpjs = Boolean(selected.tanpa_potongan_bpjs);
 
             setData((prev) => {
-                const gaji = parseFloat(baseSalary) || 0;
-                const kesPct = isTanpaBpjs ? 0 : (parseFloat(prev.bpjs_kesehatan_persen) || 1.0);
-                const tkPct = isTanpaBpjs ? 0 : (parseFloat(prev.bpjs_ketenagakerjaan_persen) || 2.0);
-                const kesCoPct = parseFloat(prev.bpjs_kesehatan_perusahaan_persen) || 4.0;
-                const tkCoPct = parseFloat(prev.bpjs_ketenagakerjaan_perusahaan_persen) || 4.24;
-
-                return {
+                const nextState = {
                     ...prev,
                     user_id: selectedUserId,
                     gaji_pokok: baseSalary,
                     operasional: operasional,
+                    umk: defaultRates.umk,
                     tanpa_potongan_bpjs: isTanpaBpjs,
                     bpjs_kesehatan_persen: isTanpaBpjs ? '0' : (prev.bpjs_kesehatan_persen === '0' ? '1.0' : prev.bpjs_kesehatan_persen),
-                    bpjs_kesehatan: isTanpaBpjs ? 0 : (gaji ? Math.round((gaji * (kesPct || 1.0)) / 100) : ''),
                     bpjs_ketenagakerjaan_persen: isTanpaBpjs ? '0' : (prev.bpjs_ketenagakerjaan_persen === '0' ? '2.0' : prev.bpjs_ketenagakerjaan_persen),
-                    bpjs_ketenagakerjaan: isTanpaBpjs ? 0 : (gaji ? Math.round((gaji * (tkPct || 2.0)) / 100) : ''),
-                    bpjs_kesehatan_perusahaan: gaji ? Math.round((gaji * kesCoPct) / 100) : '',
-                    bpjs_ketenagakerjaan_perusahaan: gaji ? Math.round((gaji * tkCoPct) / 100) : '',
+                };
+                return {
+                    ...nextState,
+                    ...recalculateBpjsFromGaji(nextState, baseSalary, isTanpaBpjs),
                 };
             });
 
@@ -319,7 +424,7 @@ export default function Index({
     const handleToggleFormTanpaBpjs = () => {
         setData((prev) => {
             const nextTanpa = !prev.tanpa_potongan_bpjs;
-            const gaji = parseFloat(prev.gaji_pokok) || 0;
+            const bpjsBase = resolveBpjsBase(prev.gaji_pokok, prev.umk);
             if (nextTanpa) {
                 return {
                     ...prev,
@@ -334,9 +439,9 @@ export default function Index({
                 ...prev,
                 tanpa_potongan_bpjs: false,
                 bpjs_kesehatan_persen: '1.0',
-                bpjs_kesehatan: gaji ? Math.round((gaji * 1.0) / 100) : '',
+                bpjs_kesehatan: bpjsBase > 0 ? Math.round((bpjsBase * 1.0) / 100) : '',
                 bpjs_ketenagakerjaan_persen: '2.0',
-                bpjs_ketenagakerjaan: gaji ? Math.round((gaji * 2.0) / 100) : '',
+                bpjs_ketenagakerjaan: bpjsBase > 0 ? Math.round((bpjsBase * 2.0) / 100) : '',
             };
         });
     };
@@ -357,12 +462,15 @@ export default function Index({
             status: 'published',
             notes: '',
             gaji_pokok: '',
+            umk: defaultRates.umk,
             operasional: '',
             tunjangan_jabatan: '',
             thr: '',
             lembur: '',
             jumlah_terlambat: 0,
             tarif_potongan_terlambat: defaultRates.tarif_potongan_terlambat,
+            potongan_keterlambatan: '',
+            jumlah_jam_lembur: 0,
             jumlah_lembur_weekday_pertama: 0,
             tarif_lembur_weekday_pertama: defaultRates.tarif_lembur_weekday_pertama,
             jumlah_jam_lembur_weekday_berikutnya: 0,
@@ -374,14 +482,19 @@ export default function Index({
             bpjs_kesehatan: '',
             bpjs_ketenagakerjaan_persen: '2.0',
             bpjs_ketenagakerjaan: '',
+            potongan_pinjaman: '',
             pajak: '',
             piutang: '',
             potongan_absen: '',
             potongan_lainnya: '',
-            bpjs_kesehatan_perusahaan_persen: '4.0',
-            bpjs_kesehatan_perusahaan: '',
-            bpjs_ketenagakerjaan_perusahaan_persen: '4.24',
-            bpjs_ketenagakerjaan_perusahaan: '',
+            tunjangan_jkn_persen: '5.0',
+            tunjangan_jkn: '',
+            tunjangan_jkk_persen: '0.24',
+            tunjangan_jkk: '',
+            tunjangan_jkm_persen: '0.30',
+            tunjangan_jkm: '',
+            tunjangan_jht_persen: '5.70',
+            tunjangan_jht: '',
         });
         setIsFormOpen(true);
     };
@@ -397,6 +510,12 @@ export default function Index({
                 Number(p.bpjs_kesehatan ?? 0) === 0 &&
                 Number(p.bpjs_ketenagakerjaan ?? 0) === 0)
         );
+        const { potonganKeterlambatan, potonganAbsen } = getLateAndAbsen(p);
+        const jamLembur = getJamLembur(p);
+        const umkVal = Number(p.umk || defaultRates.umk || 0);
+        const bpjsBase = resolveBpjsBase(p.gaji_pokok, umkVal);
+        const coBpjs = getCompanyBpjsParts(p);
+
         setData({
             user_id: p.user_id,
             period_month: p.period_month,
@@ -406,6 +525,7 @@ export default function Index({
             notes: p.notes || '',
 
             gaji_pokok: p.gaji_pokok || '',
+            umk: umkVal,
             operasional: p.operasional || '',
             tunjangan_jabatan: p.tunjangan_jabatan || '',
             thr: p.thr || '',
@@ -413,6 +533,8 @@ export default function Index({
 
             jumlah_terlambat: p.jumlah_terlambat ?? 0,
             tarif_potongan_terlambat: p.tarif_potongan_terlambat ?? defaultRates.tarif_potongan_terlambat,
+            potongan_keterlambatan: potonganKeterlambatan || '',
+            jumlah_jam_lembur: jamLembur,
             jumlah_lembur_weekday_pertama: p.jumlah_lembur_weekday_pertama ?? 0,
             tarif_lembur_weekday_pertama: p.tarif_lembur_weekday_pertama ?? defaultRates.tarif_lembur_weekday_pertama,
             jumlah_jam_lembur_weekday_berikutnya: p.jumlah_jam_lembur_weekday_berikutnya ?? 0,
@@ -425,15 +547,20 @@ export default function Index({
             bpjs_kesehatan: isTanpaBpjs ? 0 : (p.bpjs_kesehatan ?? ''),
             bpjs_ketenagakerjaan_persen: isTanpaBpjs ? '0' : String(p.bpjs_ketenagakerjaan_persen ?? '2.0'),
             bpjs_ketenagakerjaan: isTanpaBpjs ? 0 : (p.bpjs_ketenagakerjaan ?? ''),
+            potongan_pinjaman: p.potongan_pinjaman || '',
             pajak: p.pajak || '',
             piutang: p.piutang || '',
-            potongan_absen: p.potongan_absen || '',
+            potongan_absen: potonganAbsen || '',
             potongan_lainnya: p.potongan_lainnya || '',
 
-            bpjs_kesehatan_perusahaan_persen: String(p.bpjs_kesehatan_perusahaan_persen ?? '4.0'),
-            bpjs_kesehatan_perusahaan: p.bpjs_kesehatan_perusahaan ?? '',
-            bpjs_ketenagakerjaan_perusahaan_persen: String(p.bpjs_ketenagakerjaan_perusahaan_persen ?? '4.24'),
-            bpjs_ketenagakerjaan_perusahaan: p.bpjs_ketenagakerjaan_perusahaan ?? '',
+            tunjangan_jkn_persen: String(coBpjs.jknPct ?? '5.0'),
+            tunjangan_jkn: coBpjs.hasDetail ? coBpjs.jkn : (bpjsBase > 0 ? Math.round((bpjsBase * 5.0) / 100) : ''),
+            tunjangan_jkk_persen: String(coBpjs.jkkPct ?? '0.24'),
+            tunjangan_jkk: coBpjs.hasDetail ? coBpjs.jkk : (bpjsBase > 0 ? Math.round((bpjsBase * 0.24) / 100) : ''),
+            tunjangan_jkm_persen: String(coBpjs.jkmPct ?? '0.30'),
+            tunjangan_jkm: coBpjs.hasDetail ? coBpjs.jkm : (bpjsBase > 0 ? Math.round((bpjsBase * 0.30) / 100) : ''),
+            tunjangan_jht_persen: String(coBpjs.jhtPct ?? '5.70'),
+            tunjangan_jht: coBpjs.hasDetail ? coBpjs.jht : (bpjsBase > 0 ? Math.round((bpjsBase * 5.70) / 100) : ''),
         });
         setIsFormOpen(true);
         fetchAttendanceSummary(p.user_id, p.period_month, p.period_year, false);
@@ -445,6 +572,7 @@ export default function Index({
             tarif_lembur_weekday_pertama: defaultRates.tarif_lembur_weekday_pertama,
             tarif_lembur_weekday_berikutnya: defaultRates.tarif_lembur_weekday_berikutnya,
             tarif_lembur_sabtu: defaultRates.tarif_lembur_sabtu,
+            umk: defaultRates.umk,
             month: month,
             year: year,
             sync_existing: true,
@@ -472,8 +600,10 @@ export default function Index({
             bpjs_kesehatan: currentData.tanpa_potongan_bpjs ? 0 : (currentData.bpjs_kesehatan !== '' ? currentData.bpjs_kesehatan : computedTotals.bpjsKes),
             bpjs_ketenagakerjaan_persen: currentData.tanpa_potongan_bpjs ? 0 : currentData.bpjs_ketenagakerjaan_persen,
             bpjs_ketenagakerjaan: currentData.tanpa_potongan_bpjs ? 0 : (currentData.bpjs_ketenagakerjaan !== '' ? currentData.bpjs_ketenagakerjaan : computedTotals.bpjsTk),
-            bpjs_kesehatan_perusahaan: currentData.bpjs_kesehatan_perusahaan !== '' ? currentData.bpjs_kesehatan_perusahaan : computedTotals.bpjsKesCo,
-            bpjs_ketenagakerjaan_perusahaan: currentData.bpjs_ketenagakerjaan_perusahaan !== '' ? currentData.bpjs_ketenagakerjaan_perusahaan : computedTotals.bpjsTkCo,
+            tunjangan_jkn: currentData.tunjangan_jkn !== '' ? currentData.tunjangan_jkn : computedTotals.tunjanganJkn,
+            tunjangan_jkk: currentData.tunjangan_jkk !== '' ? currentData.tunjangan_jkk : computedTotals.tunjanganJkk,
+            tunjangan_jkm: currentData.tunjangan_jkm !== '' ? currentData.tunjangan_jkm : computedTotals.tunjanganJkm,
+            tunjangan_jht: currentData.tunjangan_jht !== '' ? currentData.tunjangan_jht : computedTotals.tunjanganJht,
         }));
 
         const targetUrl = editingPayroll
@@ -552,9 +682,6 @@ export default function Index({
                                     ({summary.total_karyawan || payrolls.length} karyawan)
                                 </span>
                             </div>
-                            <p className="mt-1 text-xs sm:text-sm text-gray-500">
-                                Kelola rekapitulasi gaji, tunjangan, lembur, dan potongan karyawan.
-                            </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -734,6 +861,9 @@ export default function Index({
                             paginatedPayrolls.map((p) => {
                                 const isExpanded = expandedId === p.id;
                                 const jmlTerlambat = Number(p.jumlah_terlambat || 0);
+                                const jamLembur = getJamLembur(p);
+                                const { potonganKeterlambatan, potonganAbsen } = getLateAndAbsen(p);
+                                const coBpjs = getCompanyBpjsParts(p);
                                 const statusMeta = getStatusMeta(p.status);
 
                                 return (
@@ -767,14 +897,14 @@ export default function Index({
                                                 <div>
                                                     <span className="text-gray-500 block">Operasional</span>
                                                     <span className="font-semibold text-gray-900 tabular-nums">{formatRp(p.operasional)}</span>
-                                                    {p.potongan_absen > 0 && (
+                                                    {potonganKeterlambatan > 0 && (
                                                         <span className="text-[11px] text-red-700 block tabular-nums">
-                                                            Telat {jmlTerlambat}x (-{formatRp(p.potongan_absen)})
+                                                            Telat {jmlTerlambat}x (-{formatRp(potonganKeterlambatan)})
                                                         </span>
                                                     )}
                                                 </div>
                                                 <div>
-                                                    <span className="text-gray-500 block">Lembur</span>
+                                                    <span className="text-gray-500 block">Jam Lembur ({jamLembur} jam)</span>
                                                     <span className="font-semibold text-blue-700 tabular-nums">{formatRp(p.lembur)}</span>
                                                 </div>
                                                 <div>
@@ -879,12 +1009,16 @@ export default function Index({
                                                         </div>
                                                         <div className="flex justify-between text-gray-600"><span>Gaji Pokok</span><strong className="text-gray-900 tabular-nums">{formatRp(p.gaji_pokok)}</strong></div>
                                                         <div className="flex justify-between text-gray-600"><span>Operasional</span><strong className="text-gray-900 tabular-nums">{formatRp(p.operasional)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(p.tunjangan_jabatan)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(p.thr)}</strong></div>
                                                         <div className="flex justify-between text-blue-700">
-                                                            <span>Lembur ({p.jumlah_lembur_weekday_pertama || 0}x 20:00, +{p.jumlah_jam_lembur_weekday_berikutnya || 0}j, Sabtu {p.jumlah_jam_lembur_sabtu || 0}j)</span>
+                                                            <span>Jam Lembur ({jamLembur} jam)</span>
                                                             <strong className="tabular-nums">{formatRp(p.lembur)}</strong>
                                                         </div>
+                                                        {Number(p.tunjangan_jabatan || 0) > 0 && (
+                                                            <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(p.tunjangan_jabatan)}</strong></div>
+                                                        )}
+                                                        {Number(p.thr || 0) > 0 && (
+                                                            <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(p.thr)}</strong></div>
+                                                        )}
                                                     </div>
 
                                                     <div className="space-y-1 bg-white p-3 rounded-lg border border-gray-200">
@@ -892,27 +1026,41 @@ export default function Index({
                                                             <span>Total Potongan</span>
                                                             <span className="text-red-700 tabular-nums">{formatRp(p.total_potongan)}</span>
                                                         </div>
-                                                        <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(p.pajak)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(p.piutang)}</strong></div>
                                                         <div className="flex justify-between text-red-700">
-                                                            <span>Terlambat ({p.jumlah_terlambat || 0}x)</span>
-                                                            <strong className="tabular-nums">{formatRp(p.potongan_absen)}</strong>
+                                                            <span>Keterlambatan ({jmlTerlambat}x)</span>
+                                                            <strong className="tabular-nums">{formatRp(potonganKeterlambatan)}</strong>
                                                         </div>
-                                                        <div className="flex justify-between text-emerald-700 font-semibold">
+                                                        <div className="flex justify-between text-gray-600"><span>Iuran BPJS Kesehatan ({p.bpjs_kesehatan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Iuran BPJS Ketenagakerjaan ({p.bpjs_ketenagakerjaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Potongan Pinjaman</span><strong className="text-gray-900 tabular-nums">{formatRp(p.potongan_pinjaman)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(p.pajak)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Potongan Absen</span><strong className="text-gray-900 tabular-nums">{formatRp(potonganAbsen)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(p.piutang)}</strong></div>
+                                                        <div className="flex justify-between text-gray-600"><span>Potongan Lainnya</span><strong className="text-gray-900 tabular-nums">{formatRp(p.potongan_lainnya)}</strong></div>
+                                                        <div className="flex justify-between text-emerald-700 font-semibold pt-1 border-t border-gray-100">
                                                             <span>Sisa Operasional</span>
-                                                            <strong className="tabular-nums">{formatRp(Math.max(0, (p.operasional || 0) - (p.potongan_absen || 0)))}</strong>
+                                                            <strong className="tabular-nums">{formatRp(Math.max(0, (p.operasional || 0) - potonganKeterlambatan))}</strong>
                                                         </div>
                                                     </div>
 
                                                     <div className="space-y-1 bg-white p-3 rounded-lg border border-gray-200">
                                                         <div className="font-bold text-gray-900 flex justify-between border-b border-gray-100 pb-1">
-                                                            <span>BPJS Ditanggung Kantor</span>
+                                                            <span>Tunjangan BPJS Perusahaan</span>
                                                             <span className="text-slate-700 tabular-nums">{formatRp(p.total_bpjs_perusahaan)}</span>
                                                         </div>
-                                                        <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan_perusahaan)}</strong></div>
-                                                        <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan_perusahaan)}</strong></div>
+                                                        {coBpjs.hasDetail ? (
+                                                            <>
+                                                                <div className="flex justify-between text-gray-600"><span>Tunjangan JKN ({coBpjs.jknPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkn)}</strong></div>
+                                                                <div className="flex justify-between text-gray-600"><span>Tunjangan JKK ({coBpjs.jkkPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkk)}</strong></div>
+                                                                <div className="flex justify-between text-gray-600"><span>Tunjangan JKM ({coBpjs.jkmPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkm)}</strong></div>
+                                                                <div className="flex justify-between text-gray-600"><span>Tunjangan JHT ({coBpjs.jhtPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jht)}</strong></div>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan_perusahaan)}</strong></div>
+                                                                <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan_perusahaan)}</strong></div>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -950,6 +1098,9 @@ export default function Index({
                                     paginatedPayrolls.map((p) => {
                                         const isExpanded = expandedId === p.id;
                                         const jmlTerlambat = Number(p.jumlah_terlambat || 0);
+                                        const jamLembur = getJamLembur(p);
+                                        const { potonganKeterlambatan, potonganAbsen } = getLateAndAbsen(p);
+                                        const coBpjs = getCompanyBpjsParts(p);
                                         const statusMeta = getStatusMeta(p.status);
 
                                         return (
@@ -978,14 +1129,17 @@ export default function Index({
                                                     </td>
                                                     <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
                                                         <div className="font-medium text-gray-900">{formatRp(p.operasional)}</div>
-                                                        {p.potongan_absen > 0 && (
+                                                        {potonganKeterlambatan > 0 && (
                                                             <div className="text-[11px] text-red-700">
-                                                                Telat {jmlTerlambat}x (-{formatRp(p.potongan_absen)})
+                                                                Telat {jmlTerlambat}x (-{formatRp(potonganKeterlambatan)})
                                                             </div>
                                                         )}
                                                     </td>
-                                                    <td className="px-4 py-3.5 text-right font-medium text-blue-700 whitespace-nowrap tabular-nums">
-                                                        {formatRp(p.lembur)}
+                                                    <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
+                                                        <div className="font-medium text-blue-700">{formatRp(p.lembur)}</div>
+                                                        {jamLembur > 0 && (
+                                                            <div className="text-[11px] text-gray-500">{jamLembur} jam</div>
+                                                        )}
                                                     </td>
                                                     <td className="px-4 py-3.5 text-right whitespace-nowrap tabular-nums">
                                                         <div className="font-medium text-red-700">{formatRp(p.total_potongan)}</div>
@@ -1091,12 +1245,16 @@ export default function Index({
                                                                         </div>
                                                                         <div className="flex justify-between text-gray-600"><span>Gaji Pokok</span><strong className="text-gray-900 tabular-nums">{formatRp(p.gaji_pokok)}</strong></div>
                                                                         <div className="flex justify-between text-gray-600"><span>Operasional</span><strong className="text-gray-900 tabular-nums">{formatRp(p.operasional)}</strong></div>
-                                                                        <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(p.tunjangan_jabatan)}</strong></div>
-                                                                        <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(p.thr)}</strong></div>
                                                                         <div className="flex justify-between text-blue-700">
-                                                                            <span>Lembur ({p.jumlah_lembur_weekday_pertama || 0}x 20:00, +{p.jumlah_jam_lembur_weekday_berikutnya || 0}j, Sabtu {p.jumlah_jam_lembur_sabtu || 0}j)</span>
+                                                                            <span>Jam Lembur ({jamLembur} jam)</span>
                                                                             <strong className="tabular-nums">{formatRp(p.lembur)}</strong>
                                                                         </div>
+                                                                        {Number(p.tunjangan_jabatan || 0) > 0 && (
+                                                                            <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(p.tunjangan_jabatan)}</strong></div>
+                                                                        )}
+                                                                        {Number(p.thr || 0) > 0 && (
+                                                                            <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(p.thr)}</strong></div>
+                                                                        )}
                                                                     </div>
 
                                                                     <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1.5">
@@ -1104,28 +1262,42 @@ export default function Index({
                                                                             <span>Potongan</span>
                                                                             <span className="text-red-700 tabular-nums">{formatRp(p.total_potongan)}</span>
                                                                         </div>
-                                                                        <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan)}</strong></div>
-                                                                        <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan)}</strong></div>
-                                                                        <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(p.pajak)}</strong></div>
-                                                                        <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(p.piutang)}</strong></div>
                                                                         <div className="flex justify-between text-red-700">
-                                                                            <span>Terlambat ({p.jumlah_terlambat || 0}x)</span>
-                                                                            <strong className="tabular-nums">{formatRp(p.potongan_absen)}</strong>
+                                                                            <span>Keterlambatan ({jmlTerlambat}x)</span>
+                                                                            <strong className="tabular-nums">{formatRp(potonganKeterlambatan)}</strong>
                                                                         </div>
-                                                                        <div className="flex justify-between text-emerald-700 font-semibold">
+                                                                        <div className="flex justify-between text-gray-600"><span>Iuran BPJS Kes ({p.bpjs_kesehatan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Iuran BPJS TK ({p.bpjs_ketenagakerjaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Potongan Pinjaman</span><strong className="text-gray-900 tabular-nums">{formatRp(p.potongan_pinjaman)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(p.pajak)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Potongan Absen</span><strong className="text-gray-900 tabular-nums">{formatRp(potonganAbsen)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(p.piutang)}</strong></div>
+                                                                        <div className="flex justify-between text-gray-600"><span>Lainnya</span><strong className="text-gray-900 tabular-nums">{formatRp(p.potongan_lainnya)}</strong></div>
+                                                                        <div className="flex justify-between text-emerald-700 font-semibold pt-1 border-t border-gray-200">
                                                                             <span>Sisa Operasional</span>
-                                                                            <strong className="tabular-nums">{formatRp(Math.max(0, (p.operasional || 0) - (p.potongan_absen || 0)))}</strong>
+                                                                            <strong className="tabular-nums">{formatRp(Math.max(0, (p.operasional || 0) - potonganKeterlambatan))}</strong>
                                                                         </div>
                                                                     </div>
 
                                                                     <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 flex flex-col justify-between gap-2">
                                                                         <div className="space-y-1.5">
                                                                             <div className="font-bold text-gray-900 border-b border-gray-200 pb-1.5 flex justify-between">
-                                                                                <span>BPJS Kantor</span>
+                                                                                <span>Tunjangan BPJS Perusahaan</span>
                                                                                 <span className="text-slate-700 tabular-nums">{formatRp(p.total_bpjs_perusahaan)}</span>
                                                                             </div>
-                                                                            <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan_perusahaan)}</strong></div>
-                                                                            <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan_perusahaan)}</strong></div>
+                                                                            {coBpjs.hasDetail ? (
+                                                                                <>
+                                                                                    <div className="flex justify-between text-gray-600"><span>Tunjangan JKN ({coBpjs.jknPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkn)}</strong></div>
+                                                                                    <div className="flex justify-between text-gray-600"><span>Tunjangan JKK ({coBpjs.jkkPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkk)}</strong></div>
+                                                                                    <div className="flex justify-between text-gray-600"><span>Tunjangan JKM ({coBpjs.jkmPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkm)}</strong></div>
+                                                                                    <div className="flex justify-between text-gray-600"><span>Tunjangan JHT ({coBpjs.jhtPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jht)}</strong></div>
+                                                                                </>
+                                                                            ) : (
+                                                                                <>
+                                                                                    <div className="flex justify-between text-gray-600"><span>BPJS Kes ({p.bpjs_kesehatan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_kesehatan_perusahaan)}</strong></div>
+                                                                                    <div className="flex justify-between text-gray-600"><span>BPJS TK ({p.bpjs_ketenagakerjaan_perusahaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(p.bpjs_ketenagakerjaan_perusahaan)}</strong></div>
+                                                                                </>
+                                                                            )}
                                                                         </div>
                                                                         <div className="pt-2.5 border-t border-gray-200 flex justify-between items-center">
                                                                             <span className="font-bold text-gray-900">Gaji Bersih (THP)</span>
@@ -1162,9 +1334,9 @@ export default function Index({
 
             {/* Modal: Pengaturan Tarif Lembur & Keterlambatan */}
             <Modal show={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} maxWidth="lg">
-                <form onSubmit={handleSaveSettings} className="flex flex-col bg-white">
-                    <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-gray-200 bg-gray-50">
-                        <div>
+                <form onSubmit={handleSaveSettings} className="flex flex-col bg-white max-h-[88dvh] overflow-hidden">
+                    <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 bg-gray-50">
+                        <div className="min-w-0">
                             <h3 className="font-bold text-gray-900 text-base">
                                 Atur Tarif Lembur &amp; Keterlambatan
                             </h3>
@@ -1175,17 +1347,18 @@ export default function Index({
                         <button
                             type="button"
                             onClick={() => setIsSettingsOpen(false)}
-                            className="p-2 bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
+                            aria-label="Tutup pengaturan tarif"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors shrink-0"
                         >
                             <X className="w-4 h-4 sm:w-5 sm:h-5" />
                         </button>
                     </div>
 
-                    <div className="p-5 sm:p-6 space-y-4">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar">
                         <div>
                             <InputLabel value="Potongan Operasional per Terlambat (Rp)" />
                             <CurrencyInput
-                                className="mt-1 block w-full"
+                                className="mt-1 block w-full min-h-[42px] text-sm"
                                 value={settingsForm.data.tarif_potongan_terlambat}
                                 onChange={(val) => settingsForm.setData('tarif_potongan_terlambat', val)}
                                 placeholder="20000"
@@ -1193,20 +1366,20 @@ export default function Index({
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <InputLabel value="Lembur Sen-Jum Jam 20:00 Pertama (Rp)" />
+                            <div className="min-w-0">
+                                <InputLabel value={`Lembur Sen-Jum Jam ${defaultRates.jam_mulai_lembur_weekday} (1 Jam Pertama)`} />
                                 <CurrencyInput
-                                    className="mt-1 block w-full"
+                                    className="mt-1 block w-full min-h-[42px] text-sm"
                                     value={settingsForm.data.tarif_lembur_weekday_pertama}
                                     onChange={(val) => settingsForm.setData('tarif_lembur_weekday_pertama', val)}
                                     placeholder="30000"
                                 />
                             </div>
 
-                            <div>
-                                <InputLabel value="Lembur Sen-Jum Jam Berikutnya s/d 12:00 (Rp)" />
+                            <div className="min-w-0">
+                                <InputLabel value="Lembur Sen-Jum Jam Berikutnya (Rp/Jam)" />
                                 <CurrencyInput
-                                    className="mt-1 block w-full"
+                                    className="mt-1 block w-full min-h-[42px] text-sm"
                                     value={settingsForm.data.tarif_lembur_weekday_berikutnya}
                                     onChange={(val) => settingsForm.setData('tarif_lembur_weekday_berikutnya', val)}
                                     placeholder="20000"
@@ -1215,31 +1388,41 @@ export default function Index({
                         </div>
 
                         <div>
-                            <InputLabel value="Lembur Sabtu Mulai Jam 14:00 / Jam 2 (Rp/Jam)" />
+                            <InputLabel value={`Lembur Sabtu Mulai ${defaultRates.jam_mulai_lembur_sabtu} / Hari Libur (Rp/Jam)`} />
                             <CurrencyInput
-                                className="mt-1 block w-full"
+                                className="mt-1 block w-full min-h-[42px] text-sm"
                                 value={settingsForm.data.tarif_lembur_sabtu}
                                 onChange={(val) => settingsForm.setData('tarif_lembur_sabtu', val)}
                                 placeholder="20000"
                             />
                         </div>
 
-                        <label className="flex items-center gap-2.5 p-3.5 rounded-xl bg-gray-50 border border-gray-200 cursor-pointer text-xs text-gray-700">
+                        <div>
+                            <InputLabel value="Nominal UMK (Rp)" />
+                            <CurrencyInput
+                                className="mt-1 block w-full min-h-[42px] text-sm"
+                                value={settingsForm.data.umk}
+                                onChange={(val) => settingsForm.setData('umk', val)}
+                                placeholder="0"
+                            />
+                        </div>
+
+                        <label className="flex items-start sm:items-center gap-2.5 p-3.5 rounded-xl bg-gray-50 border border-gray-200 cursor-pointer text-xs text-gray-700">
                             <input
                                 type="checkbox"
                                 checked={settingsForm.data.sync_existing}
                                 onChange={(e) => settingsForm.setData('sync_existing', e.target.checked)}
-                                className="rounded border-gray-300 text-blue-600 focus:ring-blue-600"
+                                className="mt-0.5 sm:mt-0 rounded border-gray-300 text-blue-600 focus:ring-blue-600 shrink-0"
                             />
-                            <span>Sinkronkan semua gaji periode {currentMonthLabel} {year} dengan Rekap Absensi</span>
+                            <span>Sinkronkan semua gaji periode {currentMonthLabel} {year} dengan Rekap Absensi &amp; UMK</span>
                         </label>
                     </div>
 
-                    <div className="px-5 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2">
-                        <SecondaryButton type="button" onClick={() => setIsSettingsOpen(false)}>
+                    <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                        <SecondaryButton type="button" onClick={() => setIsSettingsOpen(false)} className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-[40px]">
                             Batal
                         </SecondaryButton>
-                        <PrimaryButton disabled={settingsForm.processing}>
+                        <PrimaryButton disabled={settingsForm.processing} className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-[40px]">
                             Simpan
                         </PrimaryButton>
                     </div>
@@ -1247,33 +1430,31 @@ export default function Index({
             </Modal>
 
             {/* Modal: Tambah / Edit Gaji */}
-            <Modal show={isFormOpen} onClose={() => setIsFormOpen(false)} maxWidth="3xl">
-                <form onSubmit={handleSubmit} className="flex flex-col bg-white">
-                    <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-gray-200 bg-gray-50">
-                        <div>
-                            <h3 className="font-bold text-gray-900 text-base sm:text-lg">
+            <Modal show={isFormOpen} onClose={() => setIsFormOpen(false)} maxWidth="4xl">
+                <form onSubmit={handleSubmit} className="flex flex-col bg-white max-h-[88dvh] overflow-hidden">
+                    <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 bg-gray-50">
+                        <div className="min-w-0">
+                            <h3 className="font-bold text-gray-900 text-base sm:text-lg truncate">
                                 {editingPayroll ? 'Edit Gaji Karyawan' : 'Tambah Gaji Karyawan'}
                             </h3>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                                Hitung penerimaan, lembur, potongan keterlambatan, dan BPJS secara otomatis.
-                            </p>
                         </div>
                         <button
                             type="button"
                             onClick={() => setIsFormOpen(false)}
-                            className="p-2 bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors"
+                            aria-label="Tutup form gaji"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors shrink-0"
                         >
                             <X className="w-4 h-4 sm:w-5 sm:h-5" />
                         </button>
                     </div>
 
-                    <div className="p-5 sm:p-6 space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar">
                         {/* Employee & Period Selector */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
-                            <div>
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 bg-gray-50 p-3.5 sm:p-4 rounded-xl border border-gray-200">
+                            <div className="md:col-span-12 min-w-0">
                                 <InputLabel value="Karyawan *" />
                                 {editingPayroll ? (
-                                    <div className="mt-1 px-3 py-2 bg-white border border-gray-200 rounded-xl font-semibold text-gray-900 text-sm">
+                                    <div className="mt-1 px-3 py-2.5 bg-white border border-gray-200 rounded-xl font-semibold text-gray-900 text-sm break-words">
                                         {editingPayroll.user?.name}
                                     </div>
                                 ) : (
@@ -1292,31 +1473,35 @@ export default function Index({
                                 <InputError message={errors.user_id} className="mt-1" />
                             </div>
 
-                            <div>
+                            <div className="md:col-span-7 min-w-0">
                                 <InputLabel value="Periode *" />
-                                <div className="grid grid-cols-2 gap-2 mt-1">
-                                    <CustomSelect
-                                        value={data.period_month}
-                                        onChange={(val) => {
-                                            const m = parseInt(val, 10);
-                                            setData('period_month', m);
-                                            if (data.user_id) fetchAttendanceSummary(data.user_id, m, data.period_year, !editingPayroll);
-                                        }}
-                                        options={MONTHS.map((m) => ({ value: m.value, label: m.label }))}
-                                    />
-                                    <CustomSelect
-                                        value={data.period_year}
-                                        onChange={(val) => {
-                                            const y = parseInt(val, 10);
-                                            setData('period_year', y);
-                                            if (data.user_id) fetchAttendanceSummary(data.user_id, data.period_month, y, !editingPayroll);
-                                        }}
-                                        options={[2024, 2025, 2026, 2027, 2028].map((y) => ({ value: y, label: String(y) }))}
-                                    />
+                                <div className="grid grid-cols-12 gap-2 mt-1">
+                                    <div className="col-span-7 min-w-0">
+                                        <CustomSelect
+                                            value={data.period_month}
+                                            onChange={(val) => {
+                                                const m = parseInt(val, 10);
+                                                setData('period_month', m);
+                                                if (data.user_id) fetchAttendanceSummary(data.user_id, m, data.period_year, !editingPayroll);
+                                            }}
+                                            options={MONTHS.map((m) => ({ value: m.value, label: m.label }))}
+                                        />
+                                    </div>
+                                    <div className="col-span-5 min-w-0">
+                                        <CustomSelect
+                                            value={data.period_year}
+                                            onChange={(val) => {
+                                                const y = parseInt(val, 10);
+                                                setData('period_year', y);
+                                                if (data.user_id) fetchAttendanceSummary(data.user_id, data.period_month, y, !editingPayroll);
+                                            }}
+                                            options={[2024, 2025, 2026, 2027, 2028].map((y) => ({ value: y, label: String(y) }))}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
-                            <div>
+                            <div className="md:col-span-5 min-w-0">
                                 <InputLabel value="Tanggal Bayar" />
                                 <div className="mt-1">
                                     <CustomDatePicker
@@ -1328,9 +1513,9 @@ export default function Index({
                         </div>
 
                         {/* Lembur & Keterlambatan */}
-                        <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
-                                <div className="text-xs font-bold text-gray-900 flex flex-wrap items-center gap-2">
+                        <div className="bg-gray-50 p-3.5 sm:p-4 rounded-xl border border-gray-200 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-200 pb-2.5">
+                                <div className="text-xs font-bold text-gray-900 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                                     <span>Lembur &amp; Keterlambatan (Rekap Absensi)</span>
                                     {userAttendance && (
                                         <span className="font-normal text-gray-600 tabular-nums">
@@ -1343,7 +1528,7 @@ export default function Index({
                                         type="button"
                                         disabled={loadingAttendance}
                                         onClick={() => fetchAttendanceSummary(data.user_id, data.period_month, data.period_year, true)}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors"
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[38px] bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition-colors self-start sm:self-auto shrink-0"
                                     >
                                         <RefreshCw className={`w-3.5 h-3.5 ${loadingAttendance ? 'animate-spin' : ''}`} />
                                         Sinkron
@@ -1351,103 +1536,111 @@ export default function Index({
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 {/* Keterlambatan */}
-                                <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2.5">
-                                    <div className="flex justify-between text-xs font-bold text-gray-900">
-                                        <span>Keterlambatan (Potong Operasional)</span>
-                                        <span className="text-red-700 tabular-nums">-{formatRp(data.potongan_absen)}</span>
+                                <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2.5 min-w-0">
+                                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-gray-900">
+                                        <span>Keterlambatan</span>
+                                        <span className="text-red-700 tabular-nums whitespace-nowrap">-{formatRp(data.potongan_keterlambatan)}</span>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                                        <div className="sm:col-span-4 min-w-0">
                                             <InputLabel value="Jumlah (Kali)" />
                                             <input
                                                 type="number"
                                                 min="0"
                                                 value={data.jumlah_terlambat}
                                                 onChange={(e) => updateOvertimeAndLateFields({ jumlah_terlambat: e.target.value })}
-                                                className="mt-1 block w-full rounded-lg border-gray-300 text-sm"
+                                                className="mt-1 block w-full min-h-[42px] rounded-md border-gray-300 shadow-sm text-sm focus:border-blue-600 focus:ring-blue-600"
                                             />
                                         </div>
-                                        <div>
-                                            <InputLabel value="Potongan (Rp)" />
+                                        <div className="sm:col-span-8 min-w-0">
+                                            <InputLabel value="Potongan / Kali (Rp)" />
                                             <CurrencyInput
-                                                className="mt-1 block w-full"
+                                                className="mt-1 block w-full min-h-[42px] text-sm"
                                                 value={data.tarif_potongan_terlambat}
                                                 onChange={(val) => updateOvertimeAndLateFields({ tarif_potongan_terlambat: val })}
                                                 placeholder="20000"
                                             />
                                         </div>
                                     </div>
-                                    <div className="flex justify-between text-xs text-gray-600 pt-2 border-t border-gray-100">
+                                    <div className="flex justify-between gap-2 text-xs text-gray-600 pt-2 border-t border-gray-100">
                                         <span>Sisa Operasional</span>
-                                        <strong className="text-emerald-700 tabular-nums">{formatRp(computedTotals.sisaOperasional)}</strong>
+                                        <strong className="text-emerald-700 tabular-nums whitespace-nowrap">{formatRp(computedTotals.sisaOperasional)}</strong>
                                     </div>
                                 </div>
 
-                                {/* Lembur */}
-                                <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2.5">
-                                    <div className="flex justify-between text-xs font-bold text-gray-900">
-                                        <span>Rincian Lembur</span>
-                                        <span className="text-blue-700 tabular-nums">+{formatRp(data.lembur)}</span>
+                                {/* Rincian Lembur */}
+                                <div className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-2.5 min-w-0">
+                                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-gray-900">
+                                        <span>Rincian Lembur ({data.jumlah_jam_lembur || 0} Jam)</span>
+                                        <span className="text-blue-700 tabular-nums whitespace-nowrap">+{formatRp(data.lembur)}</span>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div>
-                                            <InputLabel value="Sen-Jum 20:00 (Kali)" />
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                value={data.jumlah_lembur_weekday_pertama}
-                                                onChange={(e) => updateOvertimeAndLateFields({ jumlah_lembur_weekday_pertama: e.target.value })}
-                                                className="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                                            />
+                                    <div className="space-y-2.5">
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                            <div className="sm:col-span-4 min-w-0">
+                                                <InputLabel value={`Sen-Jum ${defaultRates.jam_mulai_lembur_weekday} (Jam)`} />
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={data.jumlah_lembur_weekday_pertama}
+                                                    onChange={(e) => updateOvertimeAndLateFields({ jumlah_lembur_weekday_pertama: e.target.value })}
+                                                    className="mt-1 block w-full min-h-[42px] rounded-md border-gray-300 shadow-sm text-sm focus:border-blue-600 focus:ring-blue-600"
+                                                />
+                                            </div>
+                                            <div className="sm:col-span-8 min-w-0">
+                                                <InputLabel value={`Tarif ${defaultRates.jam_mulai_lembur_weekday} (Rp)`} />
+                                                <CurrencyInput
+                                                    className="mt-1 block w-full min-h-[42px] text-sm"
+                                                    value={data.tarif_lembur_weekday_pertama}
+                                                    onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_weekday_pertama: val })}
+                                                    placeholder="30000"
+                                                />
+                                            </div>
                                         </div>
-                                        <div>
-                                            <InputLabel value="Tarif 20:00 (Rp)" />
-                                            <CurrencyInput
-                                                className="mt-1 block w-full"
-                                                value={data.tarif_lembur_weekday_pertama}
-                                                onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_weekday_pertama: val })}
-                                                placeholder="30000"
-                                            />
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                            <div className="sm:col-span-4 min-w-0">
+                                                <InputLabel value="Jam Berikutnya" />
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={data.jumlah_jam_lembur_weekday_berikutnya}
+                                                    onChange={(e) => updateOvertimeAndLateFields({ jumlah_jam_lembur_weekday_berikutnya: e.target.value })}
+                                                    className="mt-1 block w-full min-h-[42px] rounded-md border-gray-300 shadow-sm text-sm focus:border-blue-600 focus:ring-blue-600"
+                                                />
+                                            </div>
+                                            <div className="sm:col-span-8 min-w-0">
+                                                <InputLabel value="Tarif Berikutnya (Rp/Jam)" />
+                                                <CurrencyInput
+                                                    className="mt-1 block w-full min-h-[42px] text-sm"
+                                                    value={data.tarif_lembur_weekday_berikutnya}
+                                                    onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_weekday_berikutnya: val })}
+                                                    placeholder="20000"
+                                                />
+                                            </div>
                                         </div>
-                                        <div>
-                                            <InputLabel value="Jam Berikutnya (Jam)" />
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                value={data.jumlah_jam_lembur_weekday_berikutnya}
-                                                onChange={(e) => updateOvertimeAndLateFields({ jumlah_jam_lembur_weekday_berikutnya: e.target.value })}
-                                                className="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                                            />
-                                        </div>
-                                        <div>
-                                            <InputLabel value="Tarif Berikutnya (Rp)" />
-                                            <CurrencyInput
-                                                className="mt-1 block w-full"
-                                                value={data.tarif_lembur_weekday_berikutnya}
-                                                onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_weekday_berikutnya: val })}
-                                                placeholder="20000"
-                                            />
-                                        </div>
-                                        <div>
-                                            <InputLabel value="Sabtu >14:00 (Jam)" />
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                value={data.jumlah_jam_lembur_sabtu}
-                                                onChange={(e) => updateOvertimeAndLateFields({ jumlah_jam_lembur_sabtu: e.target.value })}
-                                                className="mt-1 block w-full rounded-lg border-gray-300 text-sm"
-                                            />
-                                        </div>
-                                        <div>
-                                            <InputLabel value="Tarif Sabtu (Rp)" />
-                                            <CurrencyInput
-                                                className="mt-1 block w-full"
-                                                value={data.tarif_lembur_sabtu}
-                                                onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_sabtu: val })}
-                                                placeholder="20000"
-                                            />
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                            <div className="sm:col-span-4 min-w-0">
+                                                <InputLabel value="Sabtu / Libur (Jam)" />
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    value={data.jumlah_jam_lembur_sabtu}
+                                                    onChange={(e) => updateOvertimeAndLateFields({ jumlah_jam_lembur_sabtu: e.target.value })}
+                                                    className="mt-1 block w-full min-h-[42px] rounded-md border-gray-300 shadow-sm text-sm focus:border-blue-600 focus:ring-blue-600"
+                                                />
+                                            </div>
+                                            <div className="sm:col-span-8 min-w-0">
+                                                <InputLabel value="Tarif Sabtu/Libur (Rp/Jam)" />
+                                                <CurrencyInput
+                                                    className="mt-1 block w-full min-h-[42px] text-sm"
+                                                    value={data.tarif_lembur_sabtu}
+                                                    onChange={(val) => updateOvertimeAndLateFields({ tarif_lembur_sabtu: val })}
+                                                    placeholder="20000"
+                                                />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -1455,72 +1648,196 @@ export default function Index({
                         </div>
 
                         {/* 1. Penerimaan */}
-                        <div className="bg-white p-4 rounded-xl border border-gray-200">
-                            <div className="flex items-center justify-between mb-3 border-b border-gray-200 pb-2">
+                        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200">
+                            <div className="flex items-center justify-between gap-2 mb-3 border-b border-gray-200 pb-2">
                                 <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">1. Penerimaan</h4>
-                                <span className="text-xs font-bold text-blue-700 tabular-nums">{formatRp(computedTotals.totalPenerimaan)}</span>
+                                <span className="text-xs font-bold text-blue-700 tabular-nums whitespace-nowrap">{formatRp(computedTotals.totalPenerimaan)}</span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <div className="min-w-0">
                                     <InputLabel value="Gaji Pokok (Rp) *" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.gaji_pokok}
-                                        onChange={(val) => setData('gaji_pokok', val)}
+                                        onChange={handleGajiPokokChange}
                                         placeholder="0"
                                         required
                                     />
                                 </div>
-                                <div>
+                                <div className="min-w-0">
                                     <InputLabel value="Operasional (Rp)" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.operasional}
                                         onChange={(val) => setData('operasional', val)}
                                         placeholder="0"
                                     />
                                 </div>
-                                <div>
+                                <div className="min-w-0">
+                                    <InputLabel value="Total Lembur (Rp)" />
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.lembur}
+                                        onChange={(val) => setData('lembur', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+                                <div className="min-w-0">
                                     <InputLabel value="Tunjangan Jabatan (Rp)" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.tunjangan_jabatan}
                                         onChange={(val) => setData('tunjangan_jabatan', val)}
                                         placeholder="0"
                                     />
                                 </div>
-                                <div>
+                                <div className="min-w-0">
                                     <InputLabel value="THR (Rp)" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.thr}
                                         onChange={(val) => setData('thr', val)}
-                                        placeholder="0"
-                                    />
-                                </div>
-                                <div>
-                                    <InputLabel value="Total Lembur (Rp)" />
-                                    <CurrencyInput
-                                        className="mt-1 block w-full"
-                                        value={data.lembur}
-                                        onChange={(val) => setData('lembur', val)}
                                         placeholder="0"
                                     />
                                 </div>
                             </div>
                         </div>
 
-                        {/* 2. Potongan */}
-                        <div className="bg-white p-4 rounded-xl border border-gray-200">
+                        {/* 2. Tunjangan BPJS Perusahaan */}
+                        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
+                                <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">
+                                    2. Tunjangan BPJS Perusahaan
+                                </h4>
+                                <span className="text-xs font-bold text-slate-800 tabular-nums whitespace-nowrap">{formatRp(computedTotals.totalBpjsPerusahaan)}</span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="min-w-0">
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Tunjangan JKN" />
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                max="100"
+                                                value={data.tunjangan_jkn_persen}
+                                                onChange={(e) => {
+                                                    const pct = e.target.value;
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, tunjangan_jkn_persen: pct, tunjangan_jkn: val }));
+                                                }}
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right"
+                                            />
+                                            <span className="text-xs text-gray-500">%</span>
+                                        </div>
+                                    </div>
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.tunjangan_jkn !== '' ? data.tunjangan_jkn : computedTotals.tunjanganJkn}
+                                        onChange={(val) => setData('tunjangan_jkn', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className="min-w-0">
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Tunjangan JKK" />
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                max="100"
+                                                value={data.tunjangan_jkk_persen}
+                                                onChange={(e) => {
+                                                    const pct = e.target.value;
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, tunjangan_jkk_persen: pct, tunjangan_jkk: val }));
+                                                }}
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right"
+                                            />
+                                            <span className="text-xs text-gray-500">%</span>
+                                        </div>
+                                    </div>
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.tunjangan_jkk !== '' ? data.tunjangan_jkk : computedTotals.tunjanganJkk}
+                                        onChange={(val) => setData('tunjangan_jkk', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className="min-w-0">
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Tunjangan JKM" />
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                max="100"
+                                                value={data.tunjangan_jkm_persen}
+                                                onChange={(e) => {
+                                                    const pct = e.target.value;
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, tunjangan_jkm_persen: pct, tunjangan_jkm: val }));
+                                                }}
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right"
+                                            />
+                                            <span className="text-xs text-gray-500">%</span>
+                                        </div>
+                                    </div>
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.tunjangan_jkm !== '' ? data.tunjangan_jkm : computedTotals.tunjanganJkm}
+                                        onChange={(val) => setData('tunjangan_jkm', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className="min-w-0">
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Tunjangan JHT" />
+                                        <div className="flex items-center gap-1 shrink-0">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                max="100"
+                                                value={data.tunjangan_jht_persen}
+                                                onChange={(e) => {
+                                                    const pct = e.target.value;
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, tunjangan_jht_persen: pct, tunjangan_jht: val }));
+                                                }}
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right"
+                                            />
+                                            <span className="text-xs text-gray-500">%</span>
+                                        </div>
+                                    </div>
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.tunjangan_jht !== '' ? data.tunjangan_jht : computedTotals.tunjanganJht}
+                                        onChange={(val) => setData('tunjangan_jht', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 3. Potongan */}
+                        <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-gray-200">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-gray-200 pb-2">
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                    <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">2. Potongan</h4>
+                                    <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">3. Potongan</h4>
                                     <button
                                         type="button"
                                         onClick={handleToggleFormTanpaBpjs}
                                         aria-pressed={Boolean(data.tanpa_potongan_bpjs)}
-                                        className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                        className={`inline-flex items-center gap-2 px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                                             data.tanpa_potongan_bpjs
                                                 ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
                                                 : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'
@@ -1532,14 +1849,24 @@ export default function Index({
                                         </span>
                                     </button>
                                 </div>
-                                <span className="text-xs font-bold text-red-700 tabular-nums">{formatRp(computedTotals.totalPotongan)}</span>
+                                <span className="text-xs font-bold text-red-700 tabular-nums whitespace-nowrap">{formatRp(computedTotals.totalPotongan)}</span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div className={data.tanpa_potongan_bpjs ? 'opacity-60' : ''}>
-                                    <div className="flex justify-between items-center">
-                                        <InputLabel value="BPJS Kesehatan" />
-                                        <div className="flex items-center gap-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="min-w-0">
+                                    <InputLabel value="Keterlambatan (Rp)" />
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.potongan_keterlambatan}
+                                        onChange={(val) => setData('potongan_keterlambatan', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className={`min-w-0 ${data.tanpa_potongan_bpjs ? 'opacity-60' : ''}`}>
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Iuran BPJS Kesehatan" />
+                                        <div className="flex items-center gap-1 shrink-0">
                                             <input
                                                 type="number"
                                                 step="0.1"
@@ -1549,19 +1876,16 @@ export default function Index({
                                                 value={data.tanpa_potongan_bpjs ? '0' : data.bpjs_kesehatan_persen}
                                                 onChange={(e) => {
                                                     const pct = e.target.value;
-                                                    setData('bpjs_kesehatan_persen', pct);
-                                                    if (data.gaji_pokok) {
-                                                        const val = Math.round((parseFloat(data.gaji_pokok) * parseFloat(pct || 0)) / 100);
-                                                        setData((prev) => ({ ...prev, bpjs_kesehatan_persen: pct, bpjs_kesehatan: val }));
-                                                    }
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, bpjs_kesehatan_persen: pct, bpjs_kesehatan: val }));
                                                 }}
-                                                className="w-12 text-xs py-0.5 px-1 rounded border-gray-300 text-right disabled:bg-gray-100"
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right disabled:bg-gray-100"
                                             />
                                             <span className="text-xs text-gray-500">%</span>
                                         </div>
                                     </div>
                                     <CurrencyInput
-                                        className={`mt-1 block w-full ${data.tanpa_potongan_bpjs ? 'bg-gray-100' : ''}`}
+                                        className={`mt-1 block w-full min-h-[42px] text-sm ${data.tanpa_potongan_bpjs ? 'bg-gray-100' : ''}`}
                                         disabled={Boolean(data.tanpa_potongan_bpjs)}
                                         value={data.tanpa_potongan_bpjs ? 0 : (data.bpjs_kesehatan !== '' ? data.bpjs_kesehatan : computedTotals.bpjsKes)}
                                         onChange={(val) => setData('bpjs_kesehatan', val)}
@@ -1569,10 +1893,10 @@ export default function Index({
                                     />
                                 </div>
 
-                                <div className={data.tanpa_potongan_bpjs ? 'opacity-60' : ''}>
-                                    <div className="flex justify-between items-center">
-                                        <InputLabel value="BPJS TK" />
-                                        <div className="flex items-center gap-1">
+                                <div className={`min-w-0 ${data.tanpa_potongan_bpjs ? 'opacity-60' : ''}`}>
+                                    <div className="flex justify-between items-center gap-2">
+                                        <InputLabel value="Iuran BPJS Ketenagakerjaan" />
+                                        <div className="flex items-center gap-1 shrink-0">
                                             <input
                                                 type="number"
                                                 step="0.1"
@@ -1582,19 +1906,16 @@ export default function Index({
                                                 value={data.tanpa_potongan_bpjs ? '0' : data.bpjs_ketenagakerjaan_persen}
                                                 onChange={(e) => {
                                                     const pct = e.target.value;
-                                                    setData('bpjs_ketenagakerjaan_persen', pct);
-                                                    if (data.gaji_pokok) {
-                                                        const val = Math.round((parseFloat(data.gaji_pokok) * parseFloat(pct || 0)) / 100);
-                                                        setData((prev) => ({ ...prev, bpjs_ketenagakerjaan_persen: pct, bpjs_ketenagakerjaan: val }));
-                                                    }
+                                                    const val = computedTotals.bpjsBase > 0 ? Math.round((computedTotals.bpjsBase * parseFloat(pct || 0)) / 100) : '';
+                                                    setData((prev) => ({ ...prev, bpjs_ketenagakerjaan_persen: pct, bpjs_ketenagakerjaan: val }));
                                                 }}
-                                                className="w-12 text-xs py-0.5 px-1 rounded border-gray-300 text-right disabled:bg-gray-100"
+                                                className="w-16 text-xs py-1 px-1.5 rounded border-gray-300 text-right disabled:bg-gray-100"
                                             />
                                             <span className="text-xs text-gray-500">%</span>
                                         </div>
                                     </div>
                                     <CurrencyInput
-                                        className={`mt-1 block w-full ${data.tanpa_potongan_bpjs ? 'bg-gray-100' : ''}`}
+                                        className={`mt-1 block w-full min-h-[42px] text-sm ${data.tanpa_potongan_bpjs ? 'bg-gray-100' : ''}`}
                                         disabled={Boolean(data.tanpa_potongan_bpjs)}
                                         value={data.tanpa_potongan_bpjs ? 0 : (data.bpjs_ketenagakerjaan !== '' ? data.bpjs_ketenagakerjaan : computedTotals.bpjsTk)}
                                         onChange={(val) => setData('bpjs_ketenagakerjaan', val)}
@@ -1602,40 +1923,50 @@ export default function Index({
                                     />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
+                                    <InputLabel value="Potongan Pinjaman" />
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.potongan_pinjaman}
+                                        onChange={(val) => setData('potongan_pinjaman', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className="min-w-0">
                                     <InputLabel value="Pajak (PPh 21)" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.pajak}
                                         onChange={(val) => setData('pajak', val)}
                                         placeholder="0"
                                     />
                                 </div>
 
-                                <div>
-                                    <InputLabel value="Piutang / Pinjaman" />
+                                <div className="min-w-0">
+                                    <InputLabel value="Potongan Absen" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
-                                        value={data.piutang}
-                                        onChange={(val) => setData('piutang', val)}
-                                        placeholder="0"
-                                    />
-                                </div>
-
-                                <div>
-                                    <InputLabel value="Potongan Terlambat" />
-                                    <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.potongan_absen}
                                         onChange={(val) => setData('potongan_absen', val)}
                                         placeholder="0"
                                     />
                                 </div>
 
-                                <div>
+                                <div className="min-w-0">
+                                    <InputLabel value="Piutang" />
+                                    <CurrencyInput
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
+                                        value={data.piutang}
+                                        onChange={(val) => setData('piutang', val)}
+                                        placeholder="0"
+                                    />
+                                </div>
+
+                                <div className="min-w-0">
                                     <InputLabel value="Potongan Lainnya" />
                                     <CurrencyInput
-                                        className="mt-1 block w-full"
+                                        className="mt-1 block w-full min-h-[42px] text-sm"
                                         value={data.potongan_lainnya}
                                         onChange={(val) => setData('potongan_lainnya', val)}
                                         placeholder="0"
@@ -1644,86 +1975,14 @@ export default function Index({
                             </div>
                         </div>
 
-                        {/* 3. BPJS Perusahaan */}
-                        <div className="bg-white p-4 rounded-xl border border-gray-200">
-                            <div className="flex items-center justify-between mb-3 border-b border-gray-200 pb-2">
-                                <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">3. BPJS Perusahaan</h4>
-                                <span className="text-xs font-bold text-slate-700 tabular-nums">{formatRp(computedTotals.totalBpjsPerusahaan)}</span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <div className="flex justify-between items-center">
-                                        <InputLabel value="BPJS Kesehatan Kantor" />
-                                        <div className="flex items-center gap-1">
-                                            <input
-                                                type="number"
-                                                step="0.1"
-                                                min="0"
-                                                max="100"
-                                                value={data.bpjs_kesehatan_perusahaan_persen}
-                                                onChange={(e) => {
-                                                    const pct = e.target.value;
-                                                    setData('bpjs_kesehatan_perusahaan_persen', pct);
-                                                    if (data.gaji_pokok) {
-                                                        const val = Math.round((parseFloat(data.gaji_pokok) * parseFloat(pct || 0)) / 100);
-                                                        setData((prev) => ({ ...prev, bpjs_kesehatan_perusahaan_persen: pct, bpjs_kesehatan_perusahaan: val }));
-                                                    }
-                                                }}
-                                                className="w-12 text-xs py-0.5 px-1 rounded border-gray-300 text-right"
-                                            />
-                                            <span className="text-xs text-gray-500">%</span>
-                                        </div>
-                                    </div>
-                                    <CurrencyInput
-                                        className="mt-1 block w-full"
-                                        value={data.bpjs_kesehatan_perusahaan !== '' ? data.bpjs_kesehatan_perusahaan : computedTotals.bpjsKesCo}
-                                        onChange={(val) => setData('bpjs_kesehatan_perusahaan', val)}
-                                        placeholder="0"
-                                    />
-                                </div>
-
-                                <div>
-                                    <div className="flex justify-between items-center">
-                                        <InputLabel value="BPJS TK Kantor" />
-                                        <div className="flex items-center gap-1">
-                                            <input
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
-                                                max="100"
-                                                value={data.bpjs_ketenagakerjaan_perusahaan_persen}
-                                                onChange={(e) => {
-                                                    const pct = e.target.value;
-                                                    setData('bpjs_ketenagakerjaan_perusahaan_persen', pct);
-                                                    if (data.gaji_pokok) {
-                                                        const val = Math.round((parseFloat(data.gaji_pokok) * parseFloat(pct || 0)) / 100);
-                                                        setData((prev) => ({ ...prev, bpjs_ketenagakerjaan_perusahaan_persen: pct, bpjs_ketenagakerjaan_perusahaan: val }));
-                                                    }
-                                                }}
-                                                className="w-12 text-xs py-0.5 px-1 rounded border-gray-300 text-right"
-                                            />
-                                            <span className="text-xs text-gray-500">%</span>
-                                        </div>
-                                    </div>
-                                    <CurrencyInput
-                                        className="mt-1 block w-full"
-                                        value={data.bpjs_ketenagakerjaan_perusahaan !== '' ? data.bpjs_ketenagakerjaan_perusahaan : computedTotals.bpjsTkCo}
-                                        onChange={(val) => setData('bpjs_ketenagakerjaan_perusahaan', val)}
-                                        placeholder="0"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
                         {/* THP & Status */}
-                        <div className="bg-gray-50 p-4 rounded-xl border border-gray-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
+                        <div className="bg-gray-50 p-3.5 sm:p-4 rounded-xl border border-gray-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0">
                                 <span className="text-xs font-bold text-emerald-900 uppercase block tracking-wide">Gaji Bersih (THP)</span>
-                                <span className="text-xl font-extrabold text-emerald-800 tabular-nums">{formatRp(computedTotals.totalDiterima)}</span>
+                                <span className="text-lg sm:text-xl font-extrabold text-emerald-800 tabular-nums break-words">{formatRp(computedTotals.totalDiterima)}</span>
                             </div>
 
-                            <div className="w-full sm:w-48">
+                            <div className="w-full sm:w-48 shrink-0">
                                 <CustomSelect
                                     value={data.status}
                                     onChange={(val) => setData('status', val)}
@@ -1742,16 +2001,16 @@ export default function Index({
                                 value={data.notes}
                                 onChange={(e) => setData('notes', e.target.value)}
                                 placeholder="Catatan tambahan..."
-                                className="mt-1 block w-full text-sm"
+                                className="mt-1 block w-full min-h-[42px] text-sm"
                             />
                         </div>
                     </div>
 
-                    <div className="px-5 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2">
-                        <SecondaryButton type="button" onClick={() => setIsFormOpen(false)}>
+                    <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                        <SecondaryButton type="button" onClick={() => setIsFormOpen(false)} className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-[40px]">
                             Batal
                         </SecondaryButton>
-                        <PrimaryButton disabled={processing}>
+                        <PrimaryButton disabled={processing} className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-[40px]">
                             Simpan
                         </PrimaryButton>
                     </div>
@@ -1761,61 +2020,97 @@ export default function Index({
             {/* Modal: Preview Slip Gaji */}
             <Modal show={!!previewPayroll} onClose={() => setPreviewPayroll(null)} maxWidth="xl">
                 {previewPayroll && (
-                    <div className="flex flex-col bg-white">
-                        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-gray-200 bg-gray-50">
+                    <div className="flex flex-col bg-white max-h-[88dvh] overflow-hidden">
+                        <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 bg-gray-50">
                             <div className="min-w-0">
                                 <h3 className="font-bold text-gray-900 text-base truncate">
                                     Slip Gaji {MONTHS.find((m) => m.value === previewPayroll.period_month)?.label} {previewPayroll.period_year}
                                 </h3>
                                 <p className="text-xs text-gray-500 truncate mt-0.5">
-                                    {previewPayroll.user?.name} &bull; {previewPayroll.company?.name || previewPayroll.user?.company?.name || 'SANZAYA'}
+                                    {previewPayroll.user?.name} &bull; {previewPayroll.company?.name || previewPayroll.user?.company?.name || 'PT MEDICAL SOLUTION INDONESIA'}
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setPreviewPayroll(null)}
-                                className="p-2 bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors shrink-0"
+                                aria-label="Tutup pratinjau slip"
+                                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] bg-white border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-colors shrink-0"
                             >
                                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
                             </button>
                         </div>
 
-                        <div className="p-5 sm:p-6 space-y-4 text-xs">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1.5">
-                                    <div className="font-bold text-gray-900 border-b border-gray-200 pb-1.5 uppercase tracking-wider">Penerimaan</div>
-                                    <div className="flex justify-between text-gray-600"><span>Gaji Pokok</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.gaji_pokok)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Operasional</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.operasional)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.tunjangan_jabatan)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.thr)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Lembur</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.lembur)}</strong></div>
-                                    <div className="flex justify-between border-t border-gray-200 pt-1.5 font-bold text-blue-700">
-                                        <span>Total</span><span className="tabular-nums">{formatRp(previewPayroll.total_penerimaan)}</span>
-                                    </div>
-                                </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs custom-scrollbar">
+                            {(() => {
+                                const jamLembur = getJamLembur(previewPayroll);
+                                const { potonganKeterlambatan, potonganAbsen } = getLateAndAbsen(previewPayroll);
+                                const coBpjs = getCompanyBpjsParts(previewPayroll);
 
-                                <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1.5">
-                                    <div className="font-bold text-gray-900 border-b border-gray-200 pb-1.5 uppercase tracking-wider">Potongan</div>
-                                    <div className="flex justify-between text-gray-600"><span>BPJS Kes</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.bpjs_kesehatan)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>BPJS TK</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.bpjs_ketenagakerjaan)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.pajak)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.piutang)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Terlambat ({previewPayroll.jumlah_terlambat || 0}x)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.potongan_absen)}</strong></div>
-                                    <div className="flex justify-between text-gray-600"><span>Lainnya</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.potongan_lainnya)}</strong></div>
-                                    <div className="flex justify-between border-t border-gray-200 pt-1.5 font-bold text-red-700">
-                                        <span>Total</span><span className="tabular-nums">{formatRp(previewPayroll.total_potongan)}</span>
-                                    </div>
-                                </div>
-                            </div>
+                                return (
+                                    <>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1.5">
+                                                <div className="font-bold text-gray-900 border-b border-gray-200 pb-1.5 uppercase tracking-wider">Penerimaan</div>
+                                                <div className="flex justify-between text-gray-600"><span>Gaji Pokok</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.gaji_pokok)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Operasional</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.operasional)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Jam Lembur ({jamLembur} jam)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.lembur)}</strong></div>
+                                                {Number(previewPayroll.tunjangan_jabatan || 0) > 0 && (
+                                                    <div className="flex justify-between text-gray-600"><span>T. Jabatan</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.tunjangan_jabatan)}</strong></div>
+                                                )}
+                                                {Number(previewPayroll.thr || 0) > 0 && (
+                                                    <div className="flex justify-between text-gray-600"><span>THR</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.thr)}</strong></div>
+                                                )}
+                                                <div className="flex justify-between border-t border-gray-200 pt-1.5 font-bold text-blue-700">
+                                                    <span>Total Penerimaan</span><span className="tabular-nums">{formatRp(previewPayroll.total_penerimaan)}</span>
+                                                </div>
+                                            </div>
 
-                            <div className="bg-gray-50 border border-gray-300 p-3.5 rounded-xl flex justify-between items-center">
-                                <span className="font-bold text-emerald-900 uppercase tracking-wide">Gaji Bersih (THP)</span>
-                                <span className="text-base font-extrabold text-emerald-800 tabular-nums">{formatRp(previewPayroll.total_diterima)}</span>
-                            </div>
+                                            <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-1.5">
+                                                <div className="font-bold text-gray-900 border-b border-gray-200 pb-1.5 uppercase tracking-wider">Potongan</div>
+                                                <div className="flex justify-between text-gray-600"><span>Keterlambatan ({previewPayroll.jumlah_terlambat || 0}x)</span><strong className="text-gray-900 tabular-nums">{formatRp(potonganKeterlambatan)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Iuran BPJS Kes ({previewPayroll.bpjs_kesehatan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.bpjs_kesehatan)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Iuran BPJS TK ({previewPayroll.bpjs_ketenagakerjaan_persen}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.bpjs_ketenagakerjaan)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Potongan Pinjaman</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.potongan_pinjaman)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Pajak</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.pajak)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Potongan Absen</span><strong className="text-gray-900 tabular-nums">{formatRp(potonganAbsen)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Piutang</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.piutang)}</strong></div>
+                                                <div className="flex justify-between text-gray-600"><span>Potongan Lainnya</span><strong className="text-gray-900 tabular-nums">{formatRp(previewPayroll.potongan_lainnya)}</strong></div>
+                                                <div className="flex justify-between border-t border-gray-200 pt-1.5 font-bold text-red-700">
+                                                    <span>Total Potongan</span><span className="tabular-nums">{formatRp(previewPayroll.total_potongan)}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-2">
+                                            <div className="flex justify-between items-center font-bold text-gray-900 border-b border-gray-200 pb-1.5">
+                                                <span>Total BPJS Dibayarkan Perusahaan</span>
+                                                <span className="tabular-nums">{formatRp(previewPayroll.total_bpjs_perusahaan)}</span>
+                                            </div>
+                                            {coBpjs.hasDetail ? (
+                                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                                    <div><span className="text-gray-500 block">JKN ({coBpjs.jknPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkn)}</strong></div>
+                                                    <div><span className="text-gray-500 block">JKK ({coBpjs.jkkPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkk)}</strong></div>
+                                                    <div><span className="text-gray-500 block">JKM ({coBpjs.jkmPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jkm)}</strong></div>
+                                                    <div><span className="text-gray-500 block">JHT ({coBpjs.jhtPct}%)</span><strong className="text-gray-900 tabular-nums">{formatRp(coBpjs.jht)}</strong></div>
+                                                </div>
+                                            ) : (
+                                                <div className="text-gray-600">
+                                                    BPJS Kes ({previewPayroll.bpjs_kesehatan_perusahaan_persen}%): {formatRp(previewPayroll.bpjs_kesehatan_perusahaan)} | BPJS TK ({previewPayroll.bpjs_ketenagakerjaan_perusahaan_persen}%): {formatRp(previewPayroll.bpjs_ketenagakerjaan_perusahaan)}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="bg-gray-50 border border-gray-300 p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                                            <span className="font-bold text-emerald-900 uppercase tracking-wide">Total Diterima Karyawan (THP)</span>
+                                            <span className="text-base font-extrabold text-emerald-800 tabular-nums whitespace-nowrap">{formatRp(previewPayroll.total_diterima)}</span>
+                                        </div>
+                                    </>
+                                );
+                            })()}
                         </div>
 
-                        <div className="px-5 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-2">
-                            <SecondaryButton type="button" onClick={() => setPreviewPayroll(null)}>
+                        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-end gap-2">
+                            <SecondaryButton type="button" onClick={() => setPreviewPayroll(null)} className="min-h-[42px]">
                                 Tutup
                             </SecondaryButton>
                             <ExportDropdown
@@ -1824,7 +2119,7 @@ export default function Index({
                                 trigger={
                                     <button
                                         type="button"
-                                        className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm"
+                                        className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm"
                                     >
                                         <Download className="w-4 h-4" />
                                         Pratinjau &amp; Unduh PDF

@@ -28,8 +28,8 @@
             $totBpjsKes += $p->bpjs_kesehatan;
             $totBpjsTk += $p->bpjs_ketenagakerjaan;
             $totPajak += $p->pajak;
-            $totPiutang += $p->piutang;
-            $totAbsen += $p->potongan_absen;
+            $totPiutang += ($p->piutang ?? 0) + ($p->potongan_pinjaman ?? 0);
+            $totAbsen += ($p->potongan_keterlambatan ?? 0) + ($p->potongan_absen ?? 0);
             $totLain += $p->potongan_lainnya;
             $totPotongan += $p->total_potongan;
             $totBpjsPerusahaan += $p->total_bpjs_perusahaan;
@@ -55,7 +55,7 @@
         .header-table {
             width: 100%;
             border-collapse: collapse;
-            border-bottom: 2.5px solid #1e3a8a;
+            border-bottom: 2.5px solid #1f6e43;
             margin-bottom: 12px;
         }
         .header-table td {
@@ -71,7 +71,7 @@
         .company-name {
             font-size: 14px;
             font-weight: bold;
-            color: #1e3a8a;
+            color: #1f6e43;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
@@ -91,7 +91,7 @@
         }
         .doc-title .period {
             font-size: 9.5px;
-            color: #1d4ed8;
+            color: #1f6e43;
             font-weight: bold;
             margin-top: 2px;
         }
@@ -141,13 +141,13 @@
         .table-data tfoot { display: table-footer-group; }
         .table-data tr { page-break-inside: avoid; }
         .table-data th {
-            background-color: #1e40af;
+            background-color: #1f6e43;
             color: #ffffff;
             font-size: {{ $thFontSize }}px;
             font-weight: bold;
             text-align: center;
             padding: 5px 3px;
-            border: 1px solid #1e3a8a;
+            border: 1px solid #14532d;
             vertical-align: middle;
         }
         .table-data td {
@@ -203,7 +203,7 @@
     <div class="pdf-footer">
         <table class="pdf-footer-table">
             <tr>
-                <td style="text-align: left; font-style: italic;">Dokumen ini dihasilkan secara otomatis oleh Sistem Sanzaya</td>
+                <td style="text-align: left; font-style: italic;">Dokumen ini dihasilkan secara otomatis oleh Sistem MSI</td>
                 <td style="text-align: right; font-weight: bold;"><span class="page-num"></span></td>
             </tr>
         </table>
@@ -220,7 +220,7 @@
                         </td>
                         @endif
                         <td style="padding: 0; vertical-align: middle;">
-                            <div class="company-name">{{ $company->name ?? 'SANZAYA GROUP' }}</div>
+                            <div class="company-name">{{ $company->name ?? 'PT MEDICAL SOLUTION INDONESIA' }}</div>
                             <div class="company-addr">{{ $company->address ?? 'Makassar, Indonesia' }}</div>
                         </td>
                     </tr>
@@ -245,7 +245,7 @@
             <td class="kpi-cell">
                 <div class="kpi-card blue">
                     <div class="kpi-label">Total Penerimaan</div>
-                    <div class="kpi-val" style="color: #1d4ed8;">Rp {{ number_format($totPenerimaan, 0, ',', '.') }}</div>
+                    <div class="kpi-val" style="color: #1f6e43;">Rp {{ number_format($totPenerimaan, 0, ',', '.') }}</div>
                 </div>
             </td>
             <td class="kpi-cell">
@@ -285,8 +285,8 @@
                 <th>BPJS Kes</th>
                 <th>BPJS TK</th>
                 <th>Pajak</th>
-                <th>Piutang</th>
-                <th>Absen</th>
+                <th>Pinj./Piutang</th>
+                <th>Telat/Absen</th>
                 <th>Lainnya</th>
             </tr>
         </thead>
@@ -311,11 +311,11 @@
                     <td class="text-right">{{ number_format($p->bpjs_kesehatan, 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($p->bpjs_ketenagakerjaan, 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($p->pajak, 0, ',', '.') }}</td>
-                    <td class="text-right">{{ number_format($p->piutang, 0, ',', '.') }}</td>
-                    <td class="text-right">{{ number_format($p->potongan_absen, 0, ',', '.') }}</td>
+                    <td class="text-right">{{ number_format(($p->piutang ?? 0) + ($p->potongan_pinjaman ?? 0), 0, ',', '.') }}</td>
+                    <td class="text-right">{{ number_format(($p->potongan_keterlambatan ?? 0) + ($p->potongan_absen ?? 0), 0, ',', '.') }}</td>
                     <td class="text-right">{{ number_format($p->potongan_lainnya, 0, ',', '.') }}</td>
                     <td class="text-right" style="font-weight: bold; color: #b91c1c;">{{ number_format($p->total_potongan, 0, ',', '.') }}</td>
-                    <td class="text-right" style="color: #1d4ed8;">{{ number_format($p->total_bpjs_perusahaan, 0, ',', '.') }}</td>
+                    <td class="text-right" style="color: #1f6e43;">{{ number_format($p->total_bpjs_perusahaan, 0, ',', '.') }}</td>
                     <td class="text-right" style="font-weight: bold; color: #15803d;">{{ number_format($p->total_diterima, 0, ',', '.') }}</td>
                 </tr>
             @empty
@@ -340,7 +340,7 @@
                 <td class="text-right">{{ number_format($totAbsen, 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format($totLain, 0, ',', '.') }}</td>
                 <td class="text-right" style="color: #dc2626;">{{ number_format($totPotongan, 0, ',', '.') }}</td>
-                <td class="text-right" style="color: #1d4ed8;">{{ number_format($totBpjsPerusahaan, 0, ',', '.') }}</td>
+                <td class="text-right" style="color: #1f6e43;">{{ number_format($totBpjsPerusahaan, 0, ',', '.') }}</td>
                 <td class="text-right" style="color: #15803d;">{{ number_format($totThp, 0, ',', '.') }}</td>
             </tr>
         </tfoot>

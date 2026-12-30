@@ -1175,7 +1175,7 @@
     ]
   },
   "resources/js/Pages/Salaries/Index.jsx": {
-    "file": "assets/Index-DW_09PpM.js",
+    "file": "assets/Index-D-o6Rzj6.js",
     "name": "Index",
     "src": "resources/js/Pages/Salaries/Index.jsx",
     "isDynamicEntry": true,
@@ -1199,7 +1199,7 @@
     ]
   },
   "resources/js/Pages/Salaries/MySlip.jsx": {
-    "file": "assets/MySlip-DHYy0bV0.js",
+    "file": "assets/MySlip-84U33VH4.js",
     "name": "MySlip",
     "src": "resources/js/Pages/Salaries/MySlip.jsx",
     "isDynamicEntry": true,
@@ -1231,7 +1231,7 @@
     ]
   },
   "resources/js/Pages/Sops/Index.jsx": {
-    "file": "assets/Index-Dyf0ojFs.js",
+    "file": "assets/Index-BalUcgsm.js",
     "name": "Index",
     "src": "resources/js/Pages/Sops/Index.jsx",
     "isDynamicEntry": true,
@@ -1252,7 +1252,7 @@
     ]
   },
   "resources/js/Pages/Sops/Show.jsx": {
-    "file": "assets/Show-BmuRO2o5.js",
+    "file": "assets/Show-fF6sYdC-.js",
     "name": "Show",
     "src": "resources/js/Pages/Sops/Show.jsx",
     "isDynamicEntry": true,
@@ -1475,7 +1475,7 @@
     ]
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-ByLNiZk-.js",
+    "file": "assets/app-C0_fMEbl.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
@@ -1556,7 +1556,7 @@
       "resources/js/Pages/Welcome.jsx"
     ],
     "css": [
-      "assets/app-CMm9VcjI.css"
+      "assets/app-CCezFoGX.css"
     ]
   },
   "resources/js/assets/logo-mark.png": {

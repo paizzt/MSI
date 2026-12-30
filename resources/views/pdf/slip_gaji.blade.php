@@ -6,18 +6,65 @@
     @php
         $allowedFonts = ['sans-serif', 'serif', 'Arial, Helvetica, sans-serif', "'Times New Roman', Times, serif", 'monospace', 'Arial, sans-serif', 'Helvetica, sans-serif'];
         $pdfFont = in_array(request('font'), $allowedFonts, true) ? request('font') : 'Helvetica, Arial, sans-serif';
-        $pdfSize = max(8, min(24, (int) request('size', 11)));
-        $cellFontSize = max(8.5, min(12.5, round($pdfSize * 0.92, 1)));
+        $pdfSize = max(8, min(20, (int) request('size', 11)));
+        $cellFontSize = max(8.5, min(12, round($pdfSize * 0.90, 1)));
 
-        $idMonths = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $payDateObj = $payroll->payment_date ? \Carbon\Carbon::parse($payroll->payment_date) : \Carbon\Carbon::now();
-        $payDateId = $payDateObj->day . ' ' . ($idMonths[$payDateObj->month] ?? $payDateObj->format('F')) . ' ' . $payDateObj->year;
-        $now = \Carbon\Carbon::now();
-        $printedDateId = $now->day . ' ' . ($idMonths[$now->month] ?? $now->format('F')) . ' ' . $now->year;
+        $jamLembur = (int) ($payroll->jumlah_jam_lembur ?: (($payroll->jumlah_lembur_weekday_pertama ?? 0) + ($payroll->jumlah_jam_lembur_weekday_berikutnya ?? 0) + ($payroll->jumlah_jam_lembur_sabtu ?? 0)));
+        $tarifLembur = (float) ($payroll->tarif_lembur_per_jam ?: ($payroll->tarif_lembur_weekday_berikutnya ?? 20000));
+
+        $jknPct = (float) ($payroll->tunjangan_jkn_persen ?? 5.0);
+        $jkkPct = (float) ($payroll->tunjangan_jkk_persen ?? 0.24);
+        $jkmPct = (float) ($payroll->tunjangan_jkm_persen ?? 0.30);
+        $jhtPct = (float) ($payroll->tunjangan_jht_persen ?? 5.70);
+
+        $jknVal = (float) ($payroll->tunjangan_jkn ?? 0);
+        $jkkVal = (float) ($payroll->tunjangan_jkk ?? 0);
+        $jkmVal = (float) ($payroll->tunjangan_jkm ?? 0);
+        $jhtVal = (float) ($payroll->tunjangan_jht ?? 0);
+
+        // Fallback untuk data lama sebelum kolom tunjangan_jkn..jht terisi
+        $hasDetailedTunjangan = ($jknVal + $jkkVal + $jkmVal + $jhtVal) > 0;
+        if (!$hasDetailedTunjangan && (float) $payroll->total_bpjs_perusahaan > 0) {
+            $jknVal = (float) $payroll->bpjs_kesehatan_perusahaan;
+            $jknPct = (float) ($payroll->bpjs_kesehatan_perusahaan_persen ?: 4.0);
+            $jhtVal = (float) $payroll->bpjs_ketenagakerjaan_perusahaan;
+            $jhtPct = (float) ($payroll->bpjs_ketenagakerjaan_perusahaan_persen ?: 4.24);
+        }
+
+        $jmlTerlambat = (int) ($payroll->jumlah_terlambat ?? 0);
+        $tarifTerlambat = (float) ($payroll->tarif_potongan_terlambat ?: 20000);
+        $potKeterlambatan = (float) ($payroll->potongan_keterlambatan ?? 0);
+        $potAbsen = (float) ($payroll->potongan_absen ?? 0);
+        if ($potKeterlambatan <= 0 && $jmlTerlambat > 0 && $potAbsen > 0) {
+            $potKeterlambatan = $potAbsen;
+            $potAbsen = 0;
+        }
+        $potPinjaman = (float) ($payroll->potongan_pinjaman ?? 0);
+
+        $bpjsKesPct = $payroll->tanpa_potongan_bpjs ? 1.0 : (float) ($payroll->bpjs_kesehatan_persen ?: 1.0);
+        $bpjsTkPct = $payroll->tanpa_potongan_bpjs ? 2.0 : (float) ($payroll->bpjs_ketenagakerjaan_persen ?: 2.0);
+
+        $fmtPct = function ($val) {
+            $s = number_format((float) $val, 2, ',', '.');
+            $s = rtrim($s, '0');
+            $s = rtrim($s, ',');
+            return $s . '%';
+        };
+        $fmtRp = function ($val) {
+            $n = (float) $val;
+            return $n > 0 ? 'Rp ' . number_format($n, 0, ',', '.') : '-';
+        };
+
+        $statusKerja = $payroll->user?->employment_status
+            ?: ($payroll->user?->position?->name ?? 'Karyawan');
+        $employeeName = strtoupper($payroll->user?->name ?? 'Karyawan');
+        $hrName = strtoupper($hrUser?->name ?? 'HRD & KEUANGAN');
+
+        $rowNo = 1;
     @endphp
     <style>
         @page {
-            margin: 1.6cm 1.6cm 2.0cm 1.6cm;
+            margin: 1.4cm 1.5cm 1.8cm 1.5cm;
         }
         * {
             box-sizing: border-box;
@@ -25,208 +72,171 @@
         body {
             font-family: {!! $pdfFont !!};
             font-size: {{ $pdfSize }}px;
-            color: #1e293b;
+            color: #0f172a;
             margin: 0;
             padding: 0;
             background: #ffffff;
-            line-height: 1.4;
-        }
-
-        .header-table {
-            width: 100%;
-            border-collapse: collapse;
-            border-bottom: 2.5px solid #1e3a8a;
-            margin-bottom: 14px;
-        }
-        .header-table td {
-            border: none;
-            padding: 0 0 10px 0;
-            vertical-align: middle;
-        }
-        .logo-img {
-            max-height: 52px;
-            max-width: 145px;
-            margin-bottom: 4px;
-        }
-        .company-name {
-            font-size: 14px;
-            font-weight: bold;
-            color: #1e3a8a;
-            margin-bottom: 2px;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-        }
-        .company-address {
-            font-size: 8.5px;
-            color: #475569;
             line-height: 1.35;
         }
-        .doc-title {
-            text-align: right;
+
+        .top-header {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 10px;
         }
-        .doc-title h2 {
-            font-size: 15px;
-            margin: 0;
-            color: #0f172a;
-            letter-spacing: 0.6px;
+        .top-header td {
+            border: none;
+            vertical-align: middle;
+            padding: 0;
         }
-        .doc-title .period {
-            font-size: 10.5px;
-            color: #1d4ed8;
+        .logo-img {
+            max-height: 58px;
+            max-width: 185px;
+        }
+        .company-fallback {
+            font-size: 16px;
             font-weight: bold;
-            margin-top: 3px;
+            color: #1f4e21;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
         }
-        .doc-title .ref-no {
+        .company-sub {
             font-size: 8.5px;
-            color: #64748b;
+            color: #475569;
             margin-top: 2px;
         }
-
-        .employee-box {
-            background-color: #ffffff;
-            border: 1px solid #94a3b8;
-            padding: 9px 12px;
-            margin-bottom: 14px;
-        }
-        .employee-info {
+        .meta-table {
             width: 100%;
             border-collapse: collapse;
         }
-        .employee-info td {
-            font-size: {{ max(8.5, round($cellFontSize - 0.5, 1)) }}px;
-            padding: 2.5px 4px;
+        .meta-table td {
             border: none;
-            vertical-align: top;
+            padding: 2px 4px;
+            font-size: {{ max(9, round($cellFontSize, 1)) }}px;
+            color: #0f172a;
         }
-        .employee-info .label {
-            color: #64748b;
-            width: 17%;
+        .meta-label {
+            font-weight: bold;
+            color: #1e293b;
+            width: 44%;
+            white-space: nowrap;
         }
-        .employee-info .colon {
-            width: 2%;
-            color: #94a3b8;
-            text-align: center;
-        }
-        .employee-info .value {
+        .meta-val {
             font-weight: bold;
             color: #0f172a;
-            width: 31%;
+            text-transform: uppercase;
         }
 
-        .two-col-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 14px;
-        }
-        .two-col-table > tbody > tr > td,
-        .two-col-table > tr > td {
-            border: none;
-            width: 50%;
-            vertical-align: top;
-        }
-        .col-left { padding: 0 7px 0 0; }
-        .col-right { padding: 0 0 0 7px; }
-
-        .salary-table {
+        .slip-table {
             width: 100%;
             border-collapse: collapse;
             border: 1px solid #cbd5e1;
         }
-        .salary-table th {
-            background-color: #1e40af;
-            color: #ffffff;
-            font-size: 9px;
-            font-weight: bold;
-            text-align: left;
-            padding: 6px 8px;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-            border: 1px solid #1e3a8a;
-        }
-        .salary-table td {
+        .slip-table th,
+        .slip-table td {
             padding: 5.5px 8px;
             font-size: {{ $cellFontSize }}px;
             border-bottom: 1px solid #e2e8f0;
-            color: #1e293b;
+            vertical-align: middle;
         }
-        .salary-table tbody tr:nth-child(even) {
-            background-color: #f8fafc;
-        }
-        .salary-table .subtotal-row td {
-            background-color: #f1f5f9;
+        .section-bar td {
+            background-color: #1f4e21;
+            color: #ffffff;
             font-weight: bold;
-            border-top: 1.5px solid #1e3a8a;
-            border-bottom: 1px solid #cbd5e1;
-            color: #0f172a;
-            padding: 6.5px 8px;
-        }
-        .text-right {
-            text-align: right !important;
-            white-space: nowrap;
-        }
-
-        .bpjs-company-box {
-            background-color: #ffffff;
-            border: 1px solid #94a3b8;
-            padding: 8px 12px;
-            margin-bottom: 12px;
-            font-size: 9px;
-            color: #0f172a;
-            page-break-inside: avoid;
-        }
-        .bpjs-company-box table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        .bpjs-company-box td {
-            border: none;
-            padding: 0;
-        }
-
-        .thp-box {
-            background-color: #ffffff;
-            border: 2px solid #1e3a8a;
-            padding: 11px 14px;
-            margin-bottom: 14px;
-            page-break-inside: avoid;
-        }
-        .thp-box table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        .thp-box td {
-            border: none;
-            padding: 0;
-        }
-        .thp-label {
-            font-size: 10.5px;
-            font-weight: bold;
-            color: #1e3a8a;
+            text-align: center;
             text-transform: uppercase;
-            letter-spacing: 0.3px;
+            letter-spacing: 0.6px;
+            font-size: {{ max(9.5, round($cellFontSize + 0.5, 1)) }}px;
+            padding: 6px 8px;
+            border: 1px solid #1f4e21;
         }
-        .thp-value {
-            font-size: 17px;
-            font-weight: bold;
+        .col-head th {
+            background-color: #f1f5f9;
             color: #0f172a;
+            font-weight: bold;
+            text-transform: uppercase;
+            font-size: {{ max(8.5, round($cellFontSize - 0.5, 1)) }}px;
+            border-bottom: 1.5px solid #94a3b8;
+            padding: 6px 8px;
+        }
+        .col-no {
+            width: 7%;
+            text-align: center;
+        }
+        .col-jenis {
+            width: 43%;
+            text-align: left;
+        }
+        .col-satuan {
+            width: 12%;
+            text-align: center;
+        }
+        .col-jumlah {
+            width: 17%;
             text-align: right;
             white-space: nowrap;
         }
-        .terbilang-text {
-            font-size: 9.5px;
-            font-style: italic;
-            color: #475569;
-            margin-top: 4px;
+        .col-nominal {
+            width: 21%;
+            text-align: right;
+            white-space: nowrap;
         }
-
-        .notes-box {
-            margin-bottom: 14px;
-            font-size: 9.5px;
+        .row-muted {
             color: #334155;
-            background-color: #ffffff;
-            border: 1px solid #94a3b8;
+        }
+        .subtotal-bar td {
+            background-color: #a9d08e;
+            color: #0f172a;
+            font-weight: bold;
+            border-top: 1px solid #70ad47;
+            border-bottom: 1px solid #70ad47;
+            padding: 6px 8px;
+        }
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            border: 1px solid #cbd5e1;
+        }
+        .summary-table td {
+            padding: 5.5px 10px;
+            font-size: {{ $cellFontSize }}px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .summary-table tr:last-child td {
+            border-bottom: none;
+        }
+        .summary-label {
+            font-weight: bold;
+            color: #0f172a;
+            width: 72%;
+        }
+        .summary-val {
+            font-weight: bold;
+            text-align: right;
+            white-space: nowrap;
+            width: 28%;
+            color: #0f172a;
+        }
+        .summary-thp td {
+            background-color: #e2efda;
+            border-top: 1.5px solid #1f4e21;
+            font-size: {{ max(10, round($cellFontSize + 1, 1)) }}px;
             padding: 7px 10px;
-            page-break-inside: avoid;
+        }
+        .terbilang-line {
+            margin-top: 6px;
+            font-size: {{ max(8.5, round($cellFontSize - 0.5, 1)) }}px;
+            color: #334155;
+            font-style: italic;
+        }
+        .notes-box {
+            margin-top: 8px;
+            padding: 6px 10px;
+            border: 1px solid #cbd5e1;
+            background-color: #f8fafc;
+            font-size: {{ max(8.5, round($cellFontSize - 0.5, 1)) }}px;
+            color: #334155;
         }
 
         .signatures-wrap {
@@ -239,241 +249,275 @@
         }
         .signatures td {
             border: none;
-            text-align: center;
-            font-size: 9.5px;
-            vertical-align: top;
             width: 50%;
+            text-align: center;
+            vertical-align: top;
             padding: 0 12px;
         }
-        .sign-space {
-            height: 54px;
-        }
-        .sign-name {
+        .sig-role {
             font-weight: bold;
-            text-decoration: underline;
+            font-size: {{ max(9.5, round($cellFontSize, 1)) }}px;
             color: #0f172a;
+            margin-bottom: 8px;
+            text-transform: uppercase;
         }
-        .sign-title {
-            color: #64748b;
-            font-size: 9px;
-            margin-top: 2px;
+        .sig-qr-box {
+            height: 92px;
+            line-height: 92px;
+            margin-bottom: 6px;
+        }
+        .sig-qr-img {
+            width: 86px;
+            height: 86px;
+            vertical-align: middle;
+        }
+        .sig-name {
+            font-weight: bold;
+            font-size: {{ max(9.5, round($cellFontSize, 1)) }}px;
+            color: #0f172a;
+            text-transform: uppercase;
         }
 
         .pdf-footer {
             position: fixed;
-            bottom: -1.3cm;
+            bottom: -1.1cm;
             left: 0;
             right: 0;
-            height: 22px;
+            height: 20px;
             border-top: 1px solid #cbd5e1;
-            padding-top: 5px;
+            padding-top: 4px;
         }
-        .pdf-footer-table { width: 100%; border-collapse: collapse; }
-        .pdf-footer-table td { border: none; padding: 0; font-size: 8px; color: #64748b; }
-        .page-num:after { content: "Halaman " counter(page); }
+        .pdf-footer-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .pdf-footer-table td {
+            border: none;
+            padding: 0;
+            font-size: 8px;
+            color: #64748b;
+        }
+        .page-num:after {
+            content: "Halaman " counter(page);
+        }
     </style>
 </head>
 <body>
     <div class="pdf-footer">
         <table class="pdf-footer-table">
             <tr>
-                <td style="text-align: left; font-style: italic;">Dokumen ini dihasilkan secara otomatis oleh Sistem Sanzaya &bull; Bersifat Rahasia</td>
+                <td style="text-align: left; font-style: italic;">Slip Gaji Resmi &bull; {{ $company->name ?? 'PT MEDICAL SOLUTION INDONESIA' }} &bull; Bersifat Rahasia</td>
                 <td style="text-align: right; font-weight: bold;"><span class="page-num"></span></td>
             </tr>
         </table>
     </div>
 
-    <!-- Header -->
-    <table class="header-table">
+    <!-- Header: Logo Kiri & Identitas Kanan -->
+    <table class="top-header">
         <tr>
-            <td style="width: 60%;">
+            <td style="width: 54%;">
                 @if(!empty($logoBase64))
-                    <img src="{{ $logoBase64 }}" class="logo-img" alt="Logo"><br>
+                    <img src="{{ $logoBase64 }}" class="logo-img" alt="Logo Perusahaan">
+                @else
+                    <div class="company-fallback">{{ $company->name ?? 'PT MEDICAL SOLUTION INDONESIA' }}</div>
                 @endif
-                <div class="company-name">{{ $company->name ?? 'SANZAYA GROUP' }}</div>
-                <div class="company-address">
-                    {{ $company->address ?? 'Makassar, Indonesia' }}
-                    @if(!empty($company->phone)) &bull; Telp: {{ $company->phone }} @endif
+                <div class="company-sub">
+                    {{ $company->name ?? 'PT MEDICAL SOLUTION INDONESIA' }}
+                    @if(!empty($company->address)) &bull; {{ $company->address }} @endif
                 </div>
             </td>
-            <td style="width: 40%;" class="doc-title">
-                <h2>SLIP GAJI KARYAWAN</h2>
-                <div class="period">Periode: {{ $payroll->period_formatted }}</div>
-                <div class="ref-no">
-                    No. Ref: PAY/{{ $payroll->period_year }}/{{ str_pad($payroll->period_month, 2, '0', STR_PAD_LEFT) }}/{{ str_pad($payroll->id, 4, '0', STR_PAD_LEFT) }}
-                </div>
+            <td style="width: 46%;">
+                <table class="meta-table">
+                    <tr>
+                        <td class="meta-label">NAMA KARYAWAN</td>
+                        <td class="meta-val">{{ $employeeName }}</td>
+                    </tr>
+                    <tr>
+                        <td class="meta-label">PERIODE</td>
+                        <td class="meta-val">{{ strtoupper($payroll->period_formatted) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="meta-label">STATUS</td>
+                        <td class="meta-val">{{ strtoupper($statusKerja) }}</td>
+                    </tr>
+                </table>
             </td>
         </tr>
     </table>
 
-    <!-- Employee Info -->
-    <div class="employee-box">
-        <table class="employee-info">
+    <!-- Tabel Slip Gaji -->
+    <table class="slip-table">
+        <!-- PENERIMAAN -->
+        <tr class="section-bar">
+            <td colspan="5">PENERIMAAN</td>
+        </tr>
+        <tr class="col-head">
+            <th class="col-no">NO</th>
+            <th class="col-jenis">JENIS</th>
+            <th class="col-satuan">SATUAN</th>
+            <th class="col-jumlah">JUMLAH</th>
+            <th class="col-nominal">NOMINAL</th>
+        </tr>
+        <tbody>
             <tr>
-                <td class="label">Nama Karyawan</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->user->name ?? '-' }}</td>
-
-                <td class="label">Jabatan</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->user->position->name ?? '-' }}</td>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">GAJI POKOK</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtRp($payroll->gaji_pokok) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->gaji_pokok) }}</td>
             </tr>
             <tr>
-                <td class="label">NIK / ID Karyawan</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->user->employee_id ?? $payroll->user->nik ?? '-' }}</td>
-
-                <td class="label">Divisi</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->user->division->name ?? '-' }}</td>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">OPERASIONAL</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtRp($payroll->operasional) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->operasional) }}</td>
             </tr>
             <tr>
-                <td class="label">Perusahaan</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->company->name ?? $payroll->user->company->name ?? 'Sanzaya Group' }}</td>
-
-                <td class="label">Tgl Pembayaran</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payDateId }}</td>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">JAM LEMBUR</td>
+                <td class="col-satuan">{{ $jamLembur > 0 ? $jamLembur . ' Jam' : '-' }}</td>
+                <td class="col-jumlah">{{ $jamLembur > 0 ? $jamLembur : '-' }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->lembur) }}</td>
             </tr>
-            @if(!empty($payroll->user->employment_status))
+            @if((float) $payroll->tunjangan_jabatan > 0)
             <tr>
-                <td class="label">Status Kerja</td>
-                <td class="colon">:</td>
-                <td class="value">{{ $payroll->user->employment_status }}</td>
-
-                <td class="label">Status Slip</td>
-                <td class="colon">:</td>
-                <td class="value" style="color: #15803d;">
-                    {{ $payroll->status === 'paid' ? 'Dibayarkan' : ($payroll->status === 'published' ? 'Publik' : ucfirst((string) $payroll->status)) }}
-                </td>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">TUNJANGAN JABATAN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtRp($payroll->tunjangan_jabatan) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->tunjangan_jabatan) }}</td>
             </tr>
             @endif
-        </table>
-    </div>
+            @if((float) $payroll->thr > 0)
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">THR</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtRp($payroll->thr) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->thr) }}</td>
+            </tr>
+            @endif
+            <tr class="row-muted">
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">TUNJANGAN JKN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($jknPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($jknVal) }}</td>
+            </tr>
+            <tr class="row-muted">
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">TUNJANGAN JKK</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($jkkPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($jkkVal) }}</td>
+            </tr>
+            <tr class="row-muted">
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">TUNJANGAN JKM</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($jkmPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($jkmVal) }}</td>
+            </tr>
+            <tr class="row-muted">
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">TUNJANGAN JHT</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($jhtPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($jhtVal) }}</td>
+            </tr>
+            <tr class="subtotal-bar">
+                <td colspan="4" style="text-align: right;">TOTAL PENERIMAAN</td>
+                <td class="col-nominal">Rp {{ number_format($payroll->total_penerimaan, 0, ',', '.') }}</td>
+            </tr>
+        </tbody>
 
-    <!-- Penerimaan & Potongan in 2 Columns -->
-    <table class="two-col-table">
+        <!-- POTONGAN -->
+        <tr class="section-bar">
+            <td colspan="5">POTONGAN</td>
+        </tr>
+        <tbody>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">KETERLAMBATAN</td>
+                <td class="col-satuan">{{ $jmlTerlambat > 0 ? $jmlTerlambat . ' Kali' : '-' }}</td>
+                <td class="col-jumlah">{{ $jmlTerlambat > 0 ? 'Rp ' . number_format($tarifTerlambat, 0, ',', '.') : '-' }}</td>
+                <td class="col-nominal">{{ $fmtRp($potKeterlambatan) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">IURAN BPJS KESEHATAN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($bpjsKesPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->bpjs_kesehatan) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">IURAN BPJS KETENAGAKERJAAN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">{{ $fmtPct($bpjsTkPct) }}</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->bpjs_ketenagakerjaan) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">POTONGAN PINJAMAN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">-</td>
+                <td class="col-nominal">{{ $fmtRp($potPinjaman) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">PAJAK</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">-</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->pajak) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">POTONGAN ABSEN</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">-</td>
+                <td class="col-nominal">{{ $fmtRp($potAbsen) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">PIUTANG</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">-</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->piutang) }}</td>
+            </tr>
+            <tr>
+                <td class="col-no">{{ $rowNo++ }}</td>
+                <td class="col-jenis">POTONGAN LAINNYA</td>
+                <td class="col-satuan"></td>
+                <td class="col-jumlah">-</td>
+                <td class="col-nominal">{{ $fmtRp($payroll->potongan_lainnya) }}</td>
+            </tr>
+            <tr class="subtotal-bar">
+                <td colspan="4" style="text-align: right;">TOTAL DITERIMA</td>
+                <td class="col-nominal">Rp {{ number_format($payroll->total_diterima, 0, ',', '.') }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- Ringkasan Akhir -->
+    <table class="summary-table">
         <tr>
-            <!-- Column 1: Penerimaan -->
-            <td class="col-left">
-                <table class="salary-table">
-                    <thead>
-                        <tr>
-                            <th>PENERIMAAN</th>
-                            <th class="text-right">JUMLAH (RP)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Gaji Pokok</td>
-                            <td class="text-right">{{ number_format($payroll->gaji_pokok, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Tunjangan Operasional</td>
-                            <td class="text-right">{{ number_format($payroll->operasional, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Tunjangan Jabatan</td>
-                            <td class="text-right">{{ number_format($payroll->tunjangan_jabatan, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Tunjangan Hari Raya (THR)</td>
-                            <td class="text-right">{{ number_format($payroll->thr, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Uang Lembur</td>
-                            <td class="text-right">{{ number_format($payroll->lembur, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td style="color: transparent;">&nbsp;</td>
-                            <td class="text-right">&nbsp;</td>
-                        </tr>
-                        <tr class="subtotal-row">
-                            <td>TOTAL PENERIMAAN</td>
-                            <td class="text-right">{{ number_format($payroll->total_penerimaan, 0, ',', '.') }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </td>
-
-            <!-- Column 2: Potongan -->
-            <td class="col-right">
-                <table class="salary-table">
-                    <thead>
-                        <tr>
-                            <th style="background-color: #991b1b; border-color: #7f1d1d;">POTONGAN</th>
-                            <th class="text-right" style="background-color: #991b1b; border-color: #7f1d1d;">JUMLAH (RP)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>Iuran BPJS Kesehatan ({{ $payroll->bpjs_kesehatan_persen }}%)</td>
-                            <td class="text-right">{{ number_format($payroll->bpjs_kesehatan, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Iuran BPJS Ketenagakerjaan ({{ $payroll->bpjs_ketenagakerjaan_persen }}%)</td>
-                            <td class="text-right">{{ number_format($payroll->bpjs_ketenagakerjaan, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Pajak (PPh 21)</td>
-                            <td class="text-right">{{ number_format($payroll->pajak, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Potongan Piutang / Pinjaman</td>
-                            <td class="text-right">{{ number_format($payroll->piutang, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Potongan Terlambat / Ops ({{ $payroll->jumlah_terlambat ?? 0 }}x)</td>
-                            <td class="text-right">{{ number_format($payroll->potongan_absen, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr>
-                            <td>Potongan Lainnya</td>
-                            <td class="text-right">{{ number_format($payroll->potongan_lainnya, 0, ',', '.') }}</td>
-                        </tr>
-                        <tr class="subtotal-row">
-                            <td style="background-color: #f1f5f9; border-top-color: #991b1b; color: #991b1b;">TOTAL POTONGAN</td>
-                            <td class="text-right" style="background-color: #f1f5f9; border-top-color: #991b1b; color: #991b1b;">{{ number_format($payroll->total_potongan, 0, ',', '.') }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </td>
+            <td class="summary-label">TOTAL POTONGAN</td>
+            <td class="summary-val" style="color: #b91c1c;">Rp {{ number_format($payroll->total_potongan, 0, ',', '.') }}</td>
+        </tr>
+        <tr>
+            <td class="summary-label">TOTAL BPJS YANG DIBAYARKAN PERUSAHAAN</td>
+            <td class="summary-val" style="color: #1f6e43;">Rp {{ number_format($payroll->total_bpjs_perusahaan, 0, ',', '.') }}</td>
+        </tr>
+        <tr class="summary-thp">
+            <td class="summary-label" style="color: #1f4e21;">TOTAL DITERIMA KARYAWAN</td>
+            <td class="summary-val" style="color: #1f4e21;">Rp {{ number_format($payroll->total_diterima, 0, ',', '.') }}</td>
         </tr>
     </table>
 
-    <!-- BPJS Perusahaan Note -->
-    <div class="bpjs-company-box">
-        <table>
-            <tr>
-                <td style="width: 72%;">
-                    <strong>Total BPJS yang Dibayarkan Perusahaan:</strong><br>
-                    <span style="color: #475569; font-size: 8.5px;">
-                        &bull; BPJS Kesehatan Perusahaan ({{ $payroll->bpjs_kesehatan_perusahaan_persen }}%): Rp {{ number_format($payroll->bpjs_kesehatan_perusahaan, 0, ',', '.') }} &nbsp;|&nbsp;
-                        &bull; BPJS TK Perusahaan ({{ $payroll->bpjs_ketenagakerjaan_perusahaan_persen }}%): Rp {{ number_format($payroll->bpjs_ketenagakerjaan_perusahaan, 0, ',', '.') }}
-                    </span>
-                </td>
-                <td style="width: 28%; text-align: right; vertical-align: middle;">
-                    <span style="font-weight: bold; font-size: 11px; color: #1e40af; white-space: nowrap;">
-                        Rp {{ number_format($payroll->total_bpjs_perusahaan, 0, ',', '.') }}
-                    </span>
-                </td>
-            </tr>
-        </table>
-    </div>
-
-    <!-- Take Home Pay Box -->
-    <div class="thp-box">
-        <table>
-            <tr>
-                <td style="width: 60%; vertical-align: middle;">
-                    <div class="thp-label">TOTAL GAJI DITERIMA (TAKE HOME PAY)</div>
-                    <div class="terbilang-text">Terbilang: <strong>{{ $terbilang }}</strong></div>
-                </td>
-                <td style="width: 40%; vertical-align: middle;" class="thp-value">
-                    Rp {{ number_format($payroll->total_diterima, 0, ',', '.') }}
-                </td>
-            </tr>
-        </table>
+    <div class="terbilang-line">
+        Terbilang: <strong>{{ $terbilang }}</strong>
     </div>
 
     @if(!empty($payroll->notes))
@@ -482,23 +526,27 @@
     </div>
     @endif
 
-    <!-- Signatures -->
+    <!-- Tanda Tangan QR -->
     <div class="signatures-wrap">
         <table class="signatures">
             <tr>
                 <td>
-                    <div>&nbsp;</div>
-                    <div>Penerima,</div>
-                    <div class="sign-space"></div>
-                    <div class="sign-name">{{ $payroll->user->name ?? 'Karyawan' }}</div>
-                    <div class="sign-title">Karyawan</div>
+                    <div class="sig-role">KARYAWAN</div>
+                    <div class="sig-qr-box">
+                        @if(!empty($employeeQrBase64))
+                            <img src="data:image/svg+xml;base64,{{ $employeeQrBase64 }}" class="sig-qr-img" alt="QR Karyawan">
+                        @endif
+                    </div>
+                    <div class="sig-name">{{ $employeeName }}</div>
                 </td>
                 <td>
-                    <div>Makassar, {{ $printedDateId }}</div>
-                    <div>Mengetahui &amp; Menyetujui,</div>
-                    <div class="sign-space"></div>
-                    <div class="sign-name">{{ $payroll->company->name ?? 'Management Sanzaya' }}</div>
-                    <div class="sign-title">Bagian HRD &amp; Keuangan</div>
+                    <div class="sig-role">HR</div>
+                    <div class="sig-qr-box">
+                        @if(!empty($hrQrBase64))
+                            <img src="data:image/svg+xml;base64,{{ $hrQrBase64 }}" class="sig-qr-img" alt="QR HR">
+                        @endif
+                    </div>
+                    <div class="sig-name">{{ $hrName }}</div>
                 </td>
             </tr>
         </table>
